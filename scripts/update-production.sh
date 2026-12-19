@@ -19,7 +19,7 @@ git fetch origin "$BRANCH"
 git pull --ff-only origin "$BRANCH"
 
 # 2. Install dependency, regenerate Prisma Client, push skema DB
-pnpm install --frozen-lockfile
+pnpm install --frozen-lockfile --ignore-scripts
 pnpm db:generate
 pnpm db:push
 

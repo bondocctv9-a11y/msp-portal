@@ -160,6 +160,8 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
         setFleet(data.fleet);
         setLastUpdated(new Date().toLocaleTimeString("id-ID"));
       }
+    } catch {
+      // Abaikan gangguan jaringan sementara saat auto-refresh 30 detik
     } finally {
       setRefreshing(false);
     }
