@@ -136,6 +136,7 @@ model Sppg {
   apiTokenHash      String
   healthStatus      HealthStatus @default(PENDING)
   lastSeenAt        DateTime?
+  goLiveAt          DateTime?
   tailscaleOk       Boolean      @default(false)
   tailscaleIp       String?
   wgEnabled         Boolean      @default(false)

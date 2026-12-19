@@ -12,6 +12,7 @@ import {
   Menu,
   Moon,
   Package,
+  Rocket,
   ShieldCheck,
   Sun,
   Server,
@@ -119,6 +120,7 @@ export function AppShell({ user, openAlertsCount, children }: AppShellProps) {
           {
             title: "Teknis & Aset",
             items: [
+              { href: "/onboarding", label: "Onboarding SPPG", icon: Rocket },
               { href: "/provisioning", label: "Provisioning", icon: Terminal },
               { href: "/pools", label: "Spare-Part Pool", icon: Package },
             ],
