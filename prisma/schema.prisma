@@ -1,0 +1,316 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  superadmin
+  teknisi
+  admin_sppg
+  kppg
+}
+
+enum HealthStatus {
+  ONLINE
+  DEGRADED
+  OFFLINE
+  PENDING
+}
+
+enum AlertSeverity {
+  CRITICAL
+  WARNING
+}
+
+enum AlertCategory {
+  HEARTBEAT_LOST
+  TAILSCALE_DOWN
+  SIPGN_UNREACHABLE
+  ONVIF_DOWN
+  NVR_UNREACHABLE
+  CAMERA_BELOW_MIN
+  RETENTION_BELOW_30D
+  INTERNET_BELOW_MIN
+  DISK_HIGH
+}
+
+enum TicketStatus {
+  OPEN
+  ASSIGNED
+  IN_PROGRESS
+  WAITING_PART
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum PoolItemCategory {
+  CAMERA
+  NVR
+  MINI_PC
+  PSU_ADAPTOR
+  POE_SWITCH
+  CABLE_ACCESSORY
+}
+
+enum LogbookFrequency {
+  HARIAN
+  MINGGUAN
+  BULANAN
+  ENAM_BULAN
+}
+
+enum LogbookStatus {
+  PATUH
+  PERLU_TINDAK_LANJUT
+}
+
+model Tenant {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  picName   String?
+  picPhone  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+  sppgs Sppg[]
+}
+
+model User {
+  id               String   @id @default(cuid())
+  email            String   @unique
+  passwordHash     String
+  name             String
+  role             Role
+  tenantId         String?
+  assignedClusters String[] @default([])
+  assignedSppgIds  String[] @default([])
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  tenant    Tenant?    @relation(fields: [tenantId], references: [id], onDelete: SetNull)
+  sessions  Session[]
+  auditLogs AuditLog[]
+  assignedTickets Ticket[] @relation("TicketAssignee")
+  createdTickets  Ticket[] @relation("TicketCreator")
+  logbooks        LogbookEntry[]
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  userId    String
+  expiresAt DateTime
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Sppg {
+  id                String       @id @default(cuid())
+  code              String       @unique
+  name              String
+  tenantId          String
+  cluster           String
+  address           String?
+  nvrLocalIp        String?
+  targetCameraCount Int          @default(10)
+  apiTokenHash      String
+  healthStatus      HealthStatus @default(PENDING)
+  lastSeenAt        DateTime?
+  tailscaleOk       Boolean      @default(false)
+  tailscaleIp       String?
+  wgEnabled         Boolean      @default(false)
+  wgIp              String?
+  wgPublicKey       String?
+  sipgnReachable    Boolean      @default(false)
+  rttMs             Float?
+  onvifAgentOk      Boolean      @default(false)
+  nvrReachable      Boolean      @default(false)
+  diskUsedPct       Int?
+  uptimeSec         Int?
+  kernelVersion     String?
+  cameraActiveCount Int?
+  nvrRetentionDays  Int?
+  speedDownMbps     Float?
+  speedUpMbps       Float?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  tenant    Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  snapshots TelemetrySnapshot[]
+  alerts    FleetAlert[]
+  tickets   Ticket[]
+  logbooks  LogbookEntry[]
+  areaChecks AreaChecklist[]
+
+  @@index([tenantId])
+  @@index([cluster])
+  @@index([healthStatus])
+}
+
+model TelemetrySnapshot {
+  id                String   @id @default(cuid())
+  sppgId            String
+  recordedAt        DateTime @default(now())
+  tailscaleOk       Boolean
+  tailscaleIp       String?
+  sipgnReachable    Boolean
+  rttMs             Float?
+  onvifAgentOk      Boolean
+  nvrReachable      Boolean
+  diskUsedPct       Int?
+  uptimeSec         Int?
+  cameraActiveCount Int?
+  nvrRetentionDays  Int?
+  speedDownMbps     Float?
+  speedUpMbps       Float?
+  rawPayload        Json
+
+  sppg Sppg @relation(fields: [sppgId], references: [id], onDelete: Cascade)
+
+  @@index([sppgId, recordedAt(sort: Desc)])
+}
+
+model FleetAlert {
+  id         String        @id @default(cuid())
+  sppgId     String
+  severity   AlertSeverity
+  category   AlertCategory
+  message    String
+  isResolved Boolean       @default(false)
+  createdAt  DateTime      @default(now())
+  resolvedAt DateTime?
+
+  sppg Sppg @relation(fields: [sppgId], references: [id], onDelete: Cascade)
+
+  @@index([sppgId, isResolved, createdAt(sort: Desc)])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  action     String
+  targetType String
+  targetId   String
+  metadata   Json?
+  ipAddress  String?
+  createdAt  DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+}
+
+model PoolItem {
+  id           String           @id @default(cuid())
+  code         String           @unique
+  name         String
+  category     PoolItemCategory
+  cluster      String
+  totalQty     Int              @default(0)
+  availableQty Int              @default(0)
+  notes        String?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  loans TicketLoan[]
+
+  @@index([cluster])
+}
+
+model Ticket {
+  id             String         @id @default(cuid())
+  code           String         @unique
+  sppgId         String
+  alertId        String?
+  title          String
+  description    String
+  priority       TicketPriority @default(HIGH)
+  status         TicketStatus   @default(OPEN)
+  assignedToId   String?
+  createdById    String?
+  slaDueAt       DateTime
+  resolvedAt     DateTime?
+  closedAt       DateTime?
+  resolutionNote String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  sppg       Sppg         @relation(fields: [sppgId], references: [id], onDelete: Cascade)
+  assignedTo User?        @relation("TicketAssignee", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdBy  User?        @relation("TicketCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  loans      TicketLoan[]
+
+  @@index([sppgId, status])
+  @@index([slaDueAt])
+}
+
+model TicketLoan {
+  id             String    @id @default(cuid())
+  ticketId       String
+  poolItemId     String
+  qty            Int       @default(1)
+  dispatchedAt   DateTime  @default(now())
+  returnedAt     DateTime?
+  dispatchedById String?
+  returnedById   String?
+
+  ticket   Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  poolItem PoolItem @relation(fields: [poolItemId], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@index([poolItemId])
+}
+
+model LogbookEntry {
+  id        String           @id @default(cuid())
+  sppgId    String
+  userId    String?
+  frequency LogbookFrequency
+  checkDate DateTime         @default(now())
+  status    LogbookStatus    @default(PATUH)
+  notes     String
+  createdAt DateTime         @default(now())
+
+  sppg Sppg  @relation(fields: [sppgId], references: [id], onDelete: Cascade)
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([sppgId, checkDate(sort: Desc)])
+}
+
+model AreaChecklist {
+  id            String    @id @default(cuid())
+  sppgId        String
+  areaNumber    Int
+  areaName      String
+  cameraCode    String
+  localIp       String?
+  isOnline      Boolean?
+  lastCheckedAt DateTime?
+  isCovered     Boolean   @default(false)
+  notes         String?
+  updatedAt     DateTime  @updatedAt
+
+  sppg Sppg @relation(fields: [sppgId], references: [id], onDelete: Cascade)
+
+  @@unique([sppgId, areaNumber])
+}

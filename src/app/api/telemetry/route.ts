@@ -1,0 +1,202 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { hashToken } from "@/lib/crypto";
+import { evaluateTelemetry, syncFleetAlerts } from "@/lib/telemetry";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { CRITICAL_AREAS } from "@/lib/juknis";
+
+export async function POST(req: NextRequest) {
+  try {
+    const token = req.headers.get("x-sppg-token")?.trim();
+    if (!token) {
+      return NextResponse.json(
+        { error: "Missing X-SPPG-Token header" },
+        { status: 401 }
+      );
+    }
+
+    const body = await req.json();
+    const sppgCode = String(body?.sppgId ?? "").trim();
+    const tel = body?.telemetry;
+
+    if (!sppgCode || !tel || typeof tel !== "object") {
+      return NextResponse.json(
+        { error: "Payload tidak valid: sppgId dan telemetry wajib ada." },
+        { status: 400 }
+      );
+    }
+
+    const rl = checkRateLimit(`tel:${sppgCode}`, 30, 60_000);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Rate limit telemetry terlampaui." },
+        { status: 429 }
+      );
+    }
+
+    const sppg = await prisma.sppg.findUnique({ where: { code: sppgCode } });
+    if (!sppg) {
+      return NextResponse.json(
+        { error: `SPPG ${sppgCode} tidak terdaftar.` },
+        { status: 404 }
+      );
+    }
+
+    if (sppg.apiTokenHash !== hashToken(token)) {
+      return NextResponse.json({ error: "Token SPPG tidak valid." }, { status: 403 });
+    }
+
+    const tailscaleOk = Boolean(tel.tailscaleOk);
+    const tailscaleIp = tel.tailscaleIp ? String(tel.tailscaleIp) : null;
+    const sipgnReachable = Boolean(tel.sipgnReachable);
+    const rttMs = typeof tel.rttMs === "number" ? tel.rttMs : Number(tel.rttMs ?? 0);
+    const onvifAgentOk = Boolean(tel.onvifAgentOk);
+    const nvrReachable = Boolean(tel.nvrReachable);
+    const diskUsedPct =
+      tel.diskUsedPct !== undefined ? Number(tel.diskUsedPct) : null;
+    const uptimeSec = tel.uptimeSec !== undefined ? Number(tel.uptimeSec) : null;
+    const kernelVersion = tel.kernel ? String(tel.kernel) : null;
+
+    // Field opsional v2 (kepatuhan kamera, retensi NVR, speedtest 50 Mbps, per-camera probe)
+    const rawCameras = Array.isArray(tel.cameras) ? tel.cameras : [];
+    const parsedCameras = rawCameras
+      .filter((c: unknown): c is Record<string, unknown> => Boolean(c && typeof c === "object"))
+      .map((c: Record<string, unknown>) => ({
+        code: String(c.code ?? "").trim().toUpperCase(),
+        ip: c.ip ? String(c.ip).trim() : null,
+        reachable: Boolean(c.reachable),
+      }))
+      .filter((c: { code: string }) => c.code.length > 0);
+
+    const cameraActiveCount =
+      typeof tel.cameraActiveCount === "number"
+        ? tel.cameraActiveCount
+        : parsedCameras.length > 0
+          ? parsedCameras.filter((c: { reachable: boolean }) => c.reachable).length
+          : sppg.cameraActiveCount;
+    const nvrRetentionDays =
+      typeof tel.nvrRetentionDays === "number" ? tel.nvrRetentionDays : sppg.nvrRetentionDays;
+    const speedDownMbps =
+      typeof tel.speedDownMbps === "number" ? tel.speedDownMbps : sppg.speedDownMbps;
+    const speedUpMbps =
+      typeof tel.speedUpMbps === "number" ? tel.speedUpMbps : sppg.speedUpMbps;
+
+    const evaluation = evaluateTelemetry({
+      tailscaleOk,
+      tailscaleIp,
+      sipgnReachable,
+      rttMs,
+      onvifAgentOk,
+      nvrReachable,
+      diskUsedPct,
+      uptimeSec,
+      cameraActiveCount,
+      nvrRetentionDays,
+      speedDownMbps,
+      speedUpMbps,
+      targetCameraCount: sppg.targetCameraCount,
+    });
+
+    const now = new Date();
+
+    await prisma.$transaction([
+      prisma.sppg.update({
+        where: { id: sppg.id },
+        data: {
+          healthStatus: evaluation.healthStatus,
+          lastSeenAt: now,
+          tailscaleOk,
+          tailscaleIp,
+          sipgnReachable,
+          rttMs,
+          onvifAgentOk,
+          nvrReachable,
+          diskUsedPct,
+          uptimeSec,
+          kernelVersion,
+          cameraActiveCount,
+          nvrRetentionDays,
+          speedDownMbps,
+          speedUpMbps,
+        },
+      }),
+      prisma.telemetrySnapshot.create({
+        data: {
+          sppgId: sppg.id,
+          recordedAt: now,
+          tailscaleOk,
+          tailscaleIp,
+          sipgnReachable,
+          rttMs,
+          onvifAgentOk,
+          nvrReachable,
+          diskUsedPct,
+          uptimeSec,
+          cameraActiveCount,
+          nvrRetentionDays,
+          speedDownMbps,
+          speedUpMbps,
+          rawPayload: body,
+        },
+      }),
+    ]);
+
+    await syncFleetAlerts(sppg.id, evaluation.issues);
+
+    // Update status per kamera di AreaChecklist (Zero-Video-Access: TCP probe only)
+    if (parsedCameras.length > 0) {
+      const existingAreas = await prisma.areaChecklist.findMany({
+        where: { sppgId: sppg.id },
+      });
+      const byCamCode = new Map(existingAreas.map((a) => [a.cameraCode.toUpperCase(), a]));
+
+      for (const cam of parsedCameras) {
+        const existing = byCamCode.get(cam.code);
+        if (existing) {
+          await prisma.areaChecklist.update({
+            where: { id: existing.id },
+            data: {
+              localIp: cam.ip ?? existing.localIp,
+              isOnline: cam.reachable,
+              lastCheckedAt: now,
+            },
+          });
+        } else {
+          const ref = CRITICAL_AREAS.find((a) => a.defaultCam === cam.code);
+          if (ref) {
+            await prisma.areaChecklist.upsert({
+              where: { sppgId_areaNumber: { sppgId: sppg.id, areaNumber: ref.areaNumber } },
+              update: {
+                cameraCode: cam.code,
+                localIp: cam.ip,
+                isOnline: cam.reachable,
+                lastCheckedAt: now,
+              },
+              create: {
+                sppgId: sppg.id,
+                areaNumber: ref.areaNumber,
+                areaName: ref.name,
+                cameraCode: cam.code,
+                localIp: cam.ip,
+                isOnline: cam.reachable,
+                lastCheckedAt: now,
+                isCovered: cam.reachable,
+              },
+            });
+          }
+        }
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      sppgCode: sppg.code,
+      healthStatus: evaluation.healthStatus,
+      openIssues: evaluation.issues.length,
+      camerasUpdated: parsedCameras.length,
+    });
+  } catch (error) {
+    console.error("Telemetry ingestion error:", error);
+    return NextResponse.json({ error: "Internal Server Error" }, { status: 500 });
+  }
+}

@@ -1,0 +1,43 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: msp-portal-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: msp_portal
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ganti_password_kuat}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d msp_portal"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: msp-portal-app
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3001:3001"
+    environment:
+      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-ganti_password_kuat}@postgres:5432/msp_portal
+      SESSION_SECRET: ${SESSION_SECRET:-ganti_dengan_secret_panjang_acak}
+      CRON_SECRET: ${CRON_SECRET:-ganti_cron_secret}
+      HEARTBEAT_STALE_MINUTES: "5"
+      HEARTBEAT_OFFLINE_MINUTES: "15"
+      SNAPSHOT_RETENTION_DAYS: "90"
+      WA_GATEWAY_URL: ${WA_GATEWAY_URL:-}
+      WA_GATEWAY_TOKEN: ${WA_GATEWAY_TOKEN:-}
+      WA_TARGET_GROUP: ${WA_TARGET_GROUP:-}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+
+volumes:
+  pgdata:
