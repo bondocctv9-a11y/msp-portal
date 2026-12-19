@@ -33,13 +33,5 @@
     "tsx": "^4.23.16",
     "typescript": "^5"
   },
-  "packageManager": "pnpm@12.14.0",
-  "pnpm": {
-    "onlyBuiltDependencies": [
-      "@prisma/client",
-      "@prisma/engines",
-      "esbuild",
-      "prisma"
-    ]
-  }
+  "packageManager": "pnpm@12.14.0"
 }
