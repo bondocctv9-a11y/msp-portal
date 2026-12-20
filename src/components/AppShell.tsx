@@ -111,15 +111,14 @@ export function AppShell({ user, openAlertsCount, children }: AppShellProps) {
         { href: "/tickets", label: "Tiket SLA 48j", icon: Wrench },
       ],
     },
-    {
-      title: "Kepatuhan",
-      items: [{ href: "/compliance", label: "Logbook & BAST", icon: ClipboardCheck }],
-    },
     ...(user.role === "superadmin" || user.role === "teknisi"
       ? [
           {
             title: "Teknis & Aset",
             items: [
+              ...(user.role === "superadmin"
+                ? [{ href: "/tenants", label: "Klien / Tenant", icon: Building2 }]
+                : []),
               { href: "/onboarding", label: "Onboarding SPPG", icon: Rocket },
               { href: "/provisioning", label: "Provisioning", icon: Terminal },
               { href: "/pools", label: "Spare-Part Pool", icon: Package },
@@ -132,13 +131,16 @@ export function AppShell({ user, openAlertsCount, children }: AppShellProps) {
           {
             title: "Administrasi",
             items: [
-              { href: "/tenants", label: "Klien / Tenant", icon: Building2 },
               { href: "/admin", label: "Admin Master Data", icon: Server },
               { href: "/admin/users", label: "Manajemen User", icon: Users },
             ],
           },
         ]
       : []),
+    {
+      title: "Kepatuhan",
+      items: [{ href: "/compliance", label: "Logbook & BAST", icon: ClipboardCheck }],
+    },
   ];
 
   const renderNavGroups = () => (
