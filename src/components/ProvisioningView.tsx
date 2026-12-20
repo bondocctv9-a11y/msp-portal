@@ -271,14 +271,20 @@ AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
       ? rawToken
       : "<KLIK_GENERATE_TOKEN_DI_ATAS>";
 
+  const cleanBase = baseUrl.replace(/\/+$/, "");
+  const wgFlags =
+    wgEnabled && wgIp.trim() && wgServerPublicKey && !wgServerPublicKey.startsWith("<")
+      ? ` \\\n  --wg-ip "${wgIp.trim()}" \\\n  --wg-server-pub "${wgServerPublicKey}" \\\n  --wg-endpoint "${wgServerEndpoint}" \\\n  --wg-subnet "${wgSubnetCidr}"`
+      : "";
+
   const step3Command = selected
-    ? `sudo bash scripts/03-install-telemetry-agent.sh \\
+    ? `wget -qO- "${cleanBase}/api/provisioning/bootstrap" | sudo bash -s -- \\
   --sppg-id "${selected.code}" \\
   --sppg-name "${selected.name}" \\
   --yayasan "${selected.tenantName}" \\
-  --api-url "${baseUrl.replace(/\/+$/, "")}/api/telemetry" \\
+  --api-url "${cleanBase}/api/telemetry" \\
   --api-token "${activeToken}" \\
-  --nvr-ip "${selected.nvrLocalIp ?? "192.168.1.100"}"`
+  --nvr-ip "${selected.nvrLocalIp ?? "192.168.1.100"}"${wgFlags}`
     : "";
 
   return (

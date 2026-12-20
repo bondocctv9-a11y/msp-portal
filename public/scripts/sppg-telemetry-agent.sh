@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# sppg-telemetry-agent.sh (v2 - sinkron dengan msp-portal)
+# Agen Telemetri Zero-Video-Access untuk Dashboard Multi-SPPG Yayasan / MSP
+# TIDAK mengakses stream video, snapshot, atau kredensial admin NVR/SIPGN.
+
+set -u
+
+CONF_FILE="/etc/sppg-telemetry.env"
+METRICS_FILE="/etc/sppg-telemetry-metrics.env"
+CAMERAS_FILE="/etc/sppg-cameras.conf"
+
+if [[ ! -f "$CONF_FILE" ]]; then
+  echo "[ERROR] File konfigurasi $CONF_FILE belum ada."
+  exit 1
+fi
+# shellcheck disable=SC1090
+source "$CONF_FILE"
+
+# Opsional: metrik kepatuhan tambahan yang diperbarui teknisi / cron speedtest
+CAMERA_ACTIVE_COUNT="${CAMERA_ACTIVE_COUNT:-}"
+NVR_RETENTION_DAYS="${NVR_RETENTION_DAYS:-}"
+SPEED_DOWN_MBPS="${SPEED_DOWN_MBPS:-}"
+SPEED_UP_MBPS="${SPEED_UP_MBPS:-}"
+if [[ -f "$METRICS_FILE" ]]; then
+  # shellcheck disable=SC1090
+  source "$METRICS_FILE"
+fi
+
+# 1. Cek Tailscale interface & IP (10.128.*.*)
+TAILSCALE_IP=$(ip -4 -o addr show dev tailscale0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 || true)
+if [[ -n "$TAILSCALE_IP" ]]; then
+  TAILSCALE_OK=true
+else
+  TAILSCALE_OK=false
+fi
+
+# 2. Cek konektivitas ke server BGN (argus-core-sipgn.bgn.go.id)
+PING_OUT=$(ping -c 3 -W 2 argus-core-sipgn.bgn.go.id 2>/dev/null || true)
+if echo "$PING_OUT" | grep -q " 0% packet loss"; then
+  SIPGN_REACHABLE=true
+  RTT_MS=$(echo "$PING_OUT" | awk -F'/' 'END {print ($5 != "" ? $5 : 0)}')
+else
+  SIPGN_REACHABLE=false
+  RTT_MS=0
+fi
+
+# 3. Cek status service onvif-agent
+if systemctl is-active --quiet onvif-agent 2>/dev/null; then
+  ONVIF_AGENT_OK=true
+else
+  ONVIF_AGENT_OK=false
+fi
+
+# 4. Cek ketersediaan port RTSP (554) NVR lokal (TCP handshake saja, TANPA tarik video)
+NVR_REACHABLE=false
+if [[ -n "${NVR_IP:-}" ]]; then
+  if timeout 3 bash -c "cat < /dev/null > /dev/tcp/${NVR_IP}/${NVR_RTSP_PORT:-554}" 2>/dev/null; then
+    NVR_REACHABLE=true
+  fi
+fi
+
+# 5. Cek penggunaan disk Mini PC & uptime
+DISK_USED_PCT=$(df -P / | awk 'NR==2 {gsub("%",""); print $5}')
+UPTIME_SEC=$(awk '{print int($1)}' /proc/uptime)
+KERNEL_VER=$(uname -r)
+
+# 5b. Opsional: Probe TCP per kamera dari /etc/sppg-cameras.conf (format: CAM-01=192.168.1.11[:554])
+# ZERO-VIDEO-ACCESS: hanya TCP handshake singkat tanpa auth/RTSP stream.
+CAMERAS_JSON="[]"
+if [[ -f "$CAMERAS_FILE" ]]; then
+  while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+    line="${raw_line%%#*}"
+    line="$(echo "$line" | xargs)"
+    [[ -z "$line" || "$line" != *=* ]] && continue
+    cam_code="${line%%=*}"
+    cam_target="${line#*=}"
+    cam_code="$(echo "$cam_code" | xargs | tr '[:lower:]' '[:upper:]')"
+    cam_target="$(echo "$cam_target" | xargs)"
+    cam_ip="${cam_target%%:*}"
+    cam_port="${cam_target#*:}"
+    if [[ "$cam_port" == "$cam_ip" || -z "$cam_port" ]]; then
+      cam_port="${CAM_DEFAULT_PORT:-554}"
+    fi
+    cam_ok=false
+    if [[ -n "$cam_ip" ]] && timeout 2 bash -c "cat < /dev/null > /dev/tcp/${cam_ip}/${cam_port}" 2>/dev/null; then
+      cam_ok=true
+    fi
+    CAMERAS_JSON=$(echo "$CAMERAS_JSON" | jq \
+      --arg code "$cam_code" \
+      --arg ip "$cam_ip" \
+      --argjson reachable "$cam_ok" \
+      '. + [{code: $code, ip: $ip, reachable: $reachable}]')
+  done < "$CAMERAS_FILE"
+fi
+
+# 6. Susun payload JSON (metrik v1 + metrik opsional v2 + per-camera probe bila tersedia)
+PAYLOAD=$(jq -n \
+  --arg sppgId "${SPPG_ID}" \
+  --arg sppgName "${SPPG_NAME:-$SPPG_ID}" \
+  --arg yayasan "${YAYASAN_NAME:-Mitra}" \
+  --arg tailscaleIp "${TAILSCALE_IP}" \
+  --argjson tailscaleOk "${TAILSCALE_OK}" \
+  --argjson sipgnReachable "${SIPGN_REACHABLE}" \
+  --argjson rttMs "${RTT_MS:-0}" \
+  --argjson onvifAgentOk "${ONVIF_AGENT_OK}" \
+  --argjson nvrReachable "${NVR_REACHABLE}" \
+  --argjson diskUsedPct "${DISK_USED_PCT:-0}" \
+  --argjson uptimeSec "${UPTIME_SEC:-0}" \
+  --arg kernel "${KERNEL_VER}" \
+  --arg timestamp "$(date -Iseconds)" \
+  --arg camCount "${CAMERA_ACTIVE_COUNT}" \
+  --arg retDays "${NVR_RETENTION_DAYS}" \
+  --arg spDown "${SPEED_DOWN_MBPS}" \
+  --arg spUp "${SPEED_UP_MBPS}" \
+  --argjson cameras "${CAMERAS_JSON}" \
+  '
+  def optNum(s): if (s | test("^[0-9]+(\\.[0-9]+)?$")) then (s | tonumber) else null end;
+  {
+    sppgId: $sppgId,
+    sppgName: $sppgName,
+    yayasan: $yayasan,
+    zeroVideoAccess: true,
+    telemetry: (
+      {
+        tailscaleOk: $tailscaleOk,
+        tailscaleIp: $tailscaleIp,
+        sipgnReachable: $sipgnReachable,
+        rttMs: $rttMs,
+        onvifAgentOk: $onvifAgentOk,
+        nvrReachable: $nvrReachable,
+        diskUsedPct: $diskUsedPct,
+        uptimeSec: $uptimeSec,
+        kernel: $kernel,
+        timestamp: $timestamp
+      }
+      + (if optNum($camCount) != null then { cameraActiveCount: optNum($camCount) } else {} end)
+      + (if optNum($retDays) != null then { nvrRetentionDays: optNum($retDays) } else {} end)
+      + (if optNum($spDown) != null then { speedDownMbps: optNum($spDown) } else {} end)
+      + (if optNum($spUp) != null then { speedUpMbps: optNum($spUp) } else {} end)
+      + (if ($cameras | length) > 0 then { cameras: $cameras } else {} end)
+    )
+  }')
+
+# 7. Kirim heartbeat ke Dashboard MSP / Yayasan
+curl -fsS -m 10 -X POST \
+  -H "Content-Type: application/json" \
+  -H "X-SPPG-Token: ${API_TOKEN}" \
+  -d "$PAYLOAD" \
+  "${API_URL}" >/dev/null

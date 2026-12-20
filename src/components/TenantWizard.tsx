@@ -376,12 +376,13 @@ export function TenantWizard({
     });
   };
 
+  const cleanBase = baseUrl.replace(/\/+$/, "");
   const cmd = selectedSppg
-    ? `sudo bash scripts/03-install-telemetry-agent.sh \\
+    ? `wget -qO- "${cleanBase}/api/provisioning/bootstrap" | sudo bash -s -- \\
   --sppg-id "${selectedSppg.code}" \\
   --sppg-name "${selectedSppg.name}" \\
   --yayasan "${tenant.name}" \\
-  --api-url "${baseUrl.replace(/\/+$/, "")}/api/telemetry" \\
+  --api-url "${cleanBase}/api/telemetry" \\
   --api-token "${rawToken ?? "<KLIK_GENERATE_TOKEN>"}" \\
   --nvr-ip "${selectedSppg.nvrLocalIp ?? "192.168.1.100"}"`
     : "";
