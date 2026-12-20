@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
 
     const tailscaleOk = Boolean(tel.tailscaleOk);
     const tailscaleIp = tel.tailscaleIp ? String(tel.tailscaleIp) : null;
+    const wgOk = typeof tel.wgOk === "boolean" ? tel.wgOk : sppg.wgOk;
+    const wgIp = tel.wgIp ? String(tel.wgIp) : sppg.wgIp;
     const sipgnReachable = Boolean(tel.sipgnReachable);
     const rttMs = typeof tel.rttMs === "number" ? tel.rttMs : Number(tel.rttMs ?? 0);
     const onvifAgentOk = Boolean(tel.onvifAgentOk);
@@ -126,6 +128,8 @@ export async function POST(req: NextRequest) {
           lastSeenAt: now,
           tailscaleOk,
           tailscaleIp,
+          wgOk,
+          wgIp,
           sipgnReachable,
           rttMs,
           onvifAgentOk,

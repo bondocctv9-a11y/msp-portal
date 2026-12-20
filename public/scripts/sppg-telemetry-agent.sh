@@ -34,6 +34,14 @@ else
   TAILSCALE_OK=false
 fi
 
+# 1b. Cek WireGuard MSP interface & IP (wg0 — 10.200.*.*)
+WG_IP=$(ip -4 -o addr show dev wg0 2>/dev/null | awk '{print $4}' | cut -d/ -f1 || true)
+if [[ -n "$WG_IP" ]]; then
+  WG_OK=true
+else
+  WG_OK=false
+fi
+
 # 2. Cek konektivitas ke server BGN (argus-core-sipgn.bgn.go.id)
 PING_OUT=$(ping -c 3 -W 2 argus-core-sipgn.bgn.go.id 2>/dev/null || true)
 if echo "$PING_OUT" | grep -q " 0% packet loss"; then
@@ -100,6 +108,8 @@ PAYLOAD=$(jq -n \
   --arg yayasan "${YAYASAN_NAME:-Mitra}" \
   --arg tailscaleIp "${TAILSCALE_IP}" \
   --argjson tailscaleOk "${TAILSCALE_OK}" \
+  --arg wgIp "${WG_IP}" \
+  --argjson wgOk "${WG_OK}" \
   --argjson sipgnReachable "${SIPGN_REACHABLE}" \
   --argjson rttMs "${RTT_MS:-0}" \
   --argjson onvifAgentOk "${ONVIF_AGENT_OK}" \
@@ -124,6 +134,8 @@ PAYLOAD=$(jq -n \
       {
         tailscaleOk: $tailscaleOk,
         tailscaleIp: $tailscaleIp,
+        wgOk: $wgOk,
+        wgIp: $wgIp,
         sipgnReachable: $sipgnReachable,
         rttMs: $rttMs,
         onvifAgentOk: $onvifAgentOk,

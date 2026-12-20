@@ -171,6 +171,7 @@ model Sppg {
   tailscaleOk       Boolean      @default(false)
   tailscaleIp       String?
   wgEnabled         Boolean      @default(false)
+  wgOk              Boolean      @default(false)
   wgIp              String?
   wgPublicKey       String?
   sipgnReachable    Boolean      @default(false)

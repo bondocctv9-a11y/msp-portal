@@ -52,6 +52,8 @@ export interface WizardSppgRow {
   targetCameraCount: number;
   lastSeenAt: string | null;
   goLiveAt: string | null;
+  wgOk: boolean;
+  wgIp: string | null;
   coveredAreasCount: number;
 }
 
@@ -240,6 +242,8 @@ export function TenantWizard({
       targetCameraCount: data.sppg.targetCameraCount,
       lastSeenAt: null,
       goLiveAt: null,
+      wgOk: false,
+      wgIp: null,
       coveredAreasCount: 0,
     };
     setSppgs((prev) => [...prev, created]);
@@ -867,6 +871,16 @@ export function TenantWizard({
                     </div>
                     <div className="text-[11px] text-[var(--text-muted)]">
                       {s.cluster} • NVR: {s.nvrLocalIp ?? "-"} • Target: {s.targetCameraCount} kamera • Area: {s.coveredAreasCount}/10
+                      {" • "}
+                      <span
+                        className={
+                          s.wgOk
+                            ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                            : "text-[var(--text-muted)]"
+                        }
+                      >
+                        WG: {s.wgOk ? s.wgIp ?? "ONLINE" : "OFFLINE"}
+                      </span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -1033,10 +1047,20 @@ export function TenantWizard({
               {selectedSppg && (
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-[var(--text-muted)]">
-                    Heartbeat terakhir:{" "}
+                    Heartbeat:{" "}
                     {selectedSppg.lastSeenAt
                       ? new Date(selectedSppg.lastSeenAt).toLocaleString("id-ID")
                       : "Belum ada"}
+                    {" • "}
+                    <span
+                      className={
+                        selectedSppg.wgOk
+                          ? "text-emerald-600 dark:text-emerald-400 font-semibold"
+                          : "text-amber-600 dark:text-amber-400"
+                      }
+                    >
+                      WireGuard wg0: {selectedSppg.wgOk ? `ONLINE (${selectedSppg.wgIp ?? "-"})` : "OFFLINE"}
+                    </span>
                   </span>
                   <Link
                     href={`/provisioning?sppgId=${encodeURIComponent(selectedSppg.id)}`}

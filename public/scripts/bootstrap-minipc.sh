@@ -29,7 +29,8 @@ NVR_RETENTION_DAYS=""
 SPEED_DOWN_MBPS=""
 SPEED_UP_MBPS=""
 
-# Opsional: WireGuard remote support (wg0 — terpisah dari tailscale0 BGN)
+# Opsional: WireGuard remote support (wg0 — auto-register ke portal MSP)
+NO_WG=false
 WG_IP=""
 WG_SERVER_PUB=""
 WG_ENDPOINT=""
@@ -49,6 +50,7 @@ while [[ $# -gt 0 ]]; do
     --retention-days) NVR_RETENTION_DAYS="$2"; shift 2 ;;
     --speed-down) SPEED_DOWN_MBPS="$2"; shift 2 ;;
     --speed-up) SPEED_UP_MBPS="$2"; shift 2 ;;
+    --no-wg) NO_WG=true; shift ;;
     --wg-ip) WG_IP="$2"; shift 2 ;;
     --wg-server-pub) WG_SERVER_PUB="$2"; shift 2 ;;
     --wg-endpoint) WG_ENDPOINT="$2"; shift 2 ;;
@@ -73,7 +75,7 @@ NEED_PKGS=()
 for cmd in curl wget jq ping; do
   command -v "$cmd" >/dev/null 2>&1 || NEED_PKGS+=("$cmd")
 done
-if [[ -n "$WG_IP" ]] && ! command -v wg >/dev/null 2>&1; then
+if [[ "$NO_WG" != true ]] && ! command -v wg >/dev/null 2>&1; then
   NEED_PKGS+=("wireguard")
 fi
 if [[ ${#NEED_PKGS[@]} -gt 0 ]]; then
@@ -157,19 +159,43 @@ systemctl enable --now sppg-telemetry.timer
 systemctl start sppg-telemetry.service || echo "[WARN] Heartbeat pertama gagal — cek koneksi & token."
 echo "[OK] Timer sppg-telemetry aktif."
 
-echo "=== [5/5] Opsional: Setup WireGuard (wg0) ==="
-if [[ -n "$WG_IP" && -n "$WG_SERVER_PUB" && -n "$WG_ENDPOINT" ]]; then
-  if [[ "$WG_IP" == 10.128.* ]]; then
-    echo "[ERROR] WG_IP tidak boleh di subnet 10.128.*.* (milik Tailscale BGN)!"
-    exit 1
-  fi
+echo "=== [5/5] Auto-Register & Aktivasi WireGuard (wg0) ==="
+if [[ "$NO_WG" == true ]]; then
+  echo "[SKIP] WireGuard dilewati (--no-wg)."
+else
   mkdir -p /etc/wireguard
   if [[ ! -f /etc/wireguard/wg0.key ]]; then
     wg genkey | tee /etc/wireguard/wg0.key | wg pubkey > /etc/wireguard/wg0.pub
     chmod 600 /etc/wireguard/wg0.key
   fi
   WG_PRIV="$(cat /etc/wireguard/wg0.key)"
-  cat >/etc/wireguard/wg0.conf <<EOF
+  WG_PUB="$(cat /etc/wireguard/wg0.pub)"
+
+  # Auto-register public key ke portal MSP untuk mendapatkan IP & config server
+  if [[ -z "$WG_IP" || -z "$WG_SERVER_PUB" || -z "$WG_ENDPOINT" ]]; then
+    REG_URL="${BASE_URL%/}/api/provisioning/wg-register"
+    REG_RESP="$(curl -fsSL -X POST \
+      -H "Content-Type: application/json" \
+      -H "X-SPPG-Token: ${API_TOKEN}" \
+      -d "{\"sppgId\":\"${SPPG_ID}\",\"wgPublicKey\":\"${WG_PUB}\"}" \
+      "$REG_URL" || true)"
+    if [[ -n "$REG_RESP" ]] && echo "$REG_RESP" | jq -e '.ok == true' >/dev/null 2>&1; then
+      WG_IP="$(echo "$REG_RESP" | jq -r '.wgIp')"
+      WG_SERVER_PUB="$(echo "$REG_RESP" | jq -r '.wgServerPub')"
+      WG_ENDPOINT="$(echo "$REG_RESP" | jq -r '.wgEndpoint')"
+      WG_SUBNET="$(echo "$REG_RESP" | jq -r '.wgSubnet')"
+      echo "[OK] Terdaftar otomatis di portal MSP dengan IP ${WG_IP}."
+    else
+      echo "[WARN] Gagal auto-register WireGuard: ${REG_RESP}"
+    fi
+  fi
+
+  if [[ -n "$WG_IP" && -n "$WG_SERVER_PUB" && -n "$WG_ENDPOINT" ]]; then
+    if [[ "$WG_IP" == 10.128.* ]]; then
+      echo "[ERROR] WG_IP tidak boleh di subnet 10.128.*.* (milik Tailscale BGN)!"
+      exit 1
+    fi
+    cat >/etc/wireguard/wg0.conf <<EOF
 [Interface]
 Address = ${WG_IP}/32
 PrivateKey = ${WG_PRIV}
@@ -181,13 +207,13 @@ Endpoint = ${WG_ENDPOINT}
 AllowedIPs = ${WG_SUBNET}
 PersistentKeepalive = 25
 EOF
-  chmod 600 /etc/wireguard/wg0.conf
-  systemctl enable --now wg-quick@wg0 || echo "[WARN] wg-quick@wg0 belum bisa aktif (pastikan peer server sudah didaftarkan)."
-  echo "[OK] WireGuard wg0 terpasang."
-  echo ">>> PUBLIC KEY MINI PC (salin ke portal /provisioning):"
-  cat /etc/wireguard/wg0.pub
-else
-  echo "[SKIP] WireGuard dilewati (parameter --wg-ip / --wg-server-pub / --wg-endpoint tidak diisi)."
+    chmod 600 /etc/wireguard/wg0.conf
+    systemctl enable wg-quick@wg0 >/dev/null 2>&1 || true
+    systemctl restart wg-quick@wg0 || echo "[WARN] wg-quick@wg0 belum aktif."
+    echo "[OK] WireGuard wg0 aktif (${WG_IP} -> ${WG_ENDPOINT})."
+    # Kirim heartbeat ulang agar status wgOk langsung tercatat
+    /usr/local/bin/sppg-telemetry-agent.sh || true
+  fi
 fi
 
 echo ""

@@ -72,6 +72,11 @@ export default async function SppgDetailPage({
       detail: sppg.tailscaleIp ?? "Interface belum aktif",
     },
     {
+      label: "Remote Support WireGuard MSP (wg0)",
+      ok: sppg.wgOk,
+      detail: sppg.wgOk ? sppg.wgIp ?? "Aktif" : "Offline / belum aktif",
+    },
+    {
       label: "Koneksi Server BGN (argus-core-sipgn.bgn.go.id)",
       ok: sppg.sipgnReachable,
       detail: sppg.sipgnReachable ? `RTT ${sppg.rttMs ?? 0} ms` : "Tidak terjangkau",

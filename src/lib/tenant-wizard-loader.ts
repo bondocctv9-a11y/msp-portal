@@ -66,6 +66,8 @@ export async function loadTenantWizardData(tenantId: string, user: SessionUser) 
     targetCameraCount: s.targetCameraCount,
     lastSeenAt: s.lastSeenAt ? s.lastSeenAt.toISOString() : null,
     goLiveAt: s.goLiveAt ? s.goLiveAt.toISOString() : null,
+    wgOk: s.wgOk,
+    wgIp: s.wgIp,
     coveredAreasCount: s.areaChecks.length,
   }));
 
