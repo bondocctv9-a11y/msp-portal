@@ -35,6 +35,7 @@ export default async function FleetPage() {
     targetCameraCount: item.targetCameraCount,
     effectiveStatus: getEffectiveHealthStatus(item.healthStatus, item.lastSeenAt),
     lastSeenAt: item.lastSeenAt ? item.lastSeenAt.toISOString() : null,
+    goLiveAt: item.goLiveAt ? item.goLiveAt.toISOString() : null,
     tailscaleOk: item.tailscaleOk,
     tailscaleIp: item.tailscaleIp,
     sipgnReachable: item.sipgnReachable,

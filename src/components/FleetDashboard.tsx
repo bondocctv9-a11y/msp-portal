@@ -28,6 +28,7 @@ export interface FleetItem {
   targetCameraCount: number;
   effectiveStatus: "ONLINE" | "DEGRADED" | "OFFLINE" | "PENDING";
   lastSeenAt: string | null;
+  goLiveAt: string | null;
   tailscaleOk: boolean;
   tailscaleIp: string | null;
   sipgnReachable: boolean;
@@ -110,6 +111,7 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
   const [search, setSearch] = useState("");
   const [clusterFilter, setClusterFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [goLiveFilter, setGoLiveFilter] = useState("ALL");
   const [refreshing, setRefreshing] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string>(() =>
@@ -126,6 +128,8 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
     return fleet.filter((item) => {
       if (clusterFilter !== "ALL" && item.cluster !== clusterFilter) return false;
       if (statusFilter !== "ALL" && item.effectiveStatus !== statusFilter) return false;
+      if (goLiveFilter === "GO_LIVE" && !item.goLiveAt) return false;
+      if (goLiveFilter === "ONBOARDING" && item.goLiveAt) return false;
       if (
         q &&
         !item.code.toLowerCase().includes(q) &&
@@ -136,7 +140,7 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
       }
       return true;
     });
-  }, [fleet, search, clusterFilter, statusFilter]);
+  }, [fleet, search, clusterFilter, statusFilter, goLiveFilter]);
 
   const selected = useMemo(
     () => filtered.find((f) => f.id === selectedId) ?? filtered[0] ?? null,
@@ -298,6 +302,15 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
           <option value="OFFLINE">OFFLINE</option>
           <option value="PENDING">PENDING</option>
         </select>
+        <select
+          value={goLiveFilter}
+          onChange={(e) => setGoLiveFilter(e.target.value)}
+          className="px-2.5 py-1.5 text-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+        >
+          <option value="ALL">Semua Tahap</option>
+          <option value="GO_LIVE">Resmi Go-Live</option>
+          <option value="ONBOARDING">Onboarding</option>
+        </select>
       </div>
 
       {/* Tier 2 + Tier 3: Compact 5-Column Table + Docked Detail Panel (310px) */}
@@ -346,7 +359,18 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
                       </td>
 
                       <td className="py-2.5 px-3 align-top space-y-1">
-                        <StatusBadge status={item.effectiveStatus} />
+                        <div className="flex flex-wrap items-center gap-1">
+                          <StatusBadge status={item.effectiveStatus} />
+                          <span
+                            className={`inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                              item.goLiveAt
+                                ? "bg-sky-500/15 text-sky-600 dark:text-sky-400"
+                                : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                            }`}
+                          >
+                            {item.goLiveAt ? "GO-LIVE" : "ONBOARDING"}
+                          </span>
+                        </div>
                         <div className="text-[11px] text-[var(--text-muted)]">
                           {formatRelative(item.lastSeenAt)}
                         </div>
@@ -496,13 +520,23 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
                 </div>
               )}
 
-              <Link
-                href={`/fleet/${selected.id}`}
-                className="w-full py-2 px-3 rounded-md bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium flex items-center justify-center gap-1.5"
-              >
-                <span>Buka Detail & Riwayat</span>
-                <ExternalLink className="w-3.5 h-3.5" />
-              </Link>
+              <div className="space-y-1.5">
+                <Link
+                  href={`/fleet/${selected.id}`}
+                  className="w-full py-2 px-3 rounded-md bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium flex items-center justify-center gap-1.5"
+                >
+                  <span>Buka Detail & Riwayat</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </Link>
+                {!selected.goLiveAt && (
+                  <Link
+                    href={`/onboarding?sppgId=${encodeURIComponent(selected.id)}`}
+                    className="w-full py-1.5 px-3 rounded-md border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-medium flex items-center justify-center gap-1.5"
+                  >
+                    <span>Lanjutkan Onboarding →</span>
+                  </Link>
+                )}
+              </div>
             </>
           )}
         </aside>

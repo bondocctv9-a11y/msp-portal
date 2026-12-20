@@ -16,6 +16,7 @@ export interface TelemetryInput {
   speedDownMbps?: number | null;
   speedUpMbps?: number | null;
   targetCameraCount?: number;
+  offlineCameras?: Array<{ code: string; areaName?: string }>;
 }
 
 interface DetectedIssue {
@@ -63,11 +64,27 @@ export function evaluateTelemetry(input: TelemetryInput): {
     });
   }
 
-  if (typeof input.cameraActiveCount === "number" && input.cameraActiveCount < minCam) {
+  const offlineCams = input.offlineCameras ?? [];
+  if (
+    offlineCams.length > 0 ||
+    (typeof input.cameraActiveCount === "number" && input.cameraActiveCount < minCam)
+  ) {
+    const camLabels = offlineCams
+      .map((c) => (c.areaName ? `${c.code} (${c.areaName})` : c.code))
+      .join(", ");
+    const countPart =
+      typeof input.cameraActiveCount === "number"
+        ? `Aktif ${input.cameraActiveCount}/${minCam} unit.`
+        : "";
+    const message =
+      offlineCams.length > 0
+        ? `Kamera offline: ${camLabels}. ${countPart}`.trim()
+        : `Kamera aktif ${input.cameraActiveCount}/${minCam} unit (di bawah standar area kritis).`;
+
     issues.push({
       category: AlertCategory.CAMERA_BELOW_MIN,
       severity: AlertSeverity.WARNING,
-      message: `Kamera aktif ${input.cameraActiveCount}/${minCam} unit (di bawah standar area kritis).`,
+      message,
     });
   }
 
@@ -127,7 +144,19 @@ export async function syncFleetAlerts(sppgId: string, issues: DetectedIssue[]) {
     });
   }
 
-  // Buat alert baru untuk kategori yang belum terbuka
+  // Buat alert baru untuk kategori yang belum terbuka, dan perbarui pesan alert yg masih aktif jika berubah
+  const issueByCategory = new Map(issues.map((i) => [i.category, i]));
+  for (const existing of existingOpen) {
+    if (toResolveIds.includes(existing.id)) continue;
+    const latest = issueByCategory.get(existing.category);
+    if (latest && latest.message !== existing.message) {
+      await prisma.fleetAlert.update({
+        where: { id: existing.id },
+        data: { message: latest.message, severity: latest.severity },
+      });
+    }
+  }
+
   const stillOpenCategories = new Set(
     existingOpen.filter((a) => !toResolveIds.includes(a.id)).map((a) => a.category)
   );

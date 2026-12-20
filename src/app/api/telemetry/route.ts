@@ -81,6 +81,24 @@ export async function POST(req: NextRequest) {
     const speedUpMbps =
       typeof tel.speedUpMbps === "number" ? tel.speedUpMbps : sppg.speedUpMbps;
 
+    const existingAreasForAlert =
+      parsedCameras.length > 0
+        ? await prisma.areaChecklist.findMany({ where: { sppgId: sppg.id } })
+        : [];
+    const areaByCamCodeForAlert = new Map(
+      existingAreasForAlert.map((a) => [a.cameraCode.toUpperCase(), a])
+    );
+    const offlineCameras = parsedCameras
+      .filter((c: { reachable: boolean }) => !c.reachable)
+      .map((c: { code: string }) => {
+        const saved = areaByCamCodeForAlert.get(c.code);
+        const ref = CRITICAL_AREAS.find((a) => a.defaultCam === c.code);
+        return {
+          code: c.code,
+          areaName: saved?.areaName ?? ref?.name,
+        };
+      });
+
     const evaluation = evaluateTelemetry({
       tailscaleOk,
       tailscaleIp,
@@ -95,6 +113,7 @@ export async function POST(req: NextRequest) {
       speedDownMbps,
       speedUpMbps,
       targetCameraCount: sppg.targetCameraCount,
+      offlineCameras,
     });
 
     const now = new Date();
