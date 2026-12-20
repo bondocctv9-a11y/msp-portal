@@ -75,17 +75,48 @@ enum LogbookStatus {
   PERLU_TINDAK_LANJUT
 }
 
+enum TenantStatus {
+  DRAFT
+  ACTIVE
+  SUSPEND
+  TERMINATE
+}
+
+enum LegalEntityType {
+  YAYASAN
+  PT
+  CV
+  KOPERASI
+  PERORANGAN
+}
+
 model Tenant {
-  id        String   @id @default(cuid())
-  code      String   @unique
-  name      String
-  picName   String?
-  picPhone  String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id             String           @id @default(cuid())
+  code           String           @unique
+  name           String
+  status         TenantStatus     @default(ACTIVE)
+  onboardingStep Int              @default(1)
+  legalType      LegalEntityType? @default(YAYASAN)
+  npwp           String?
+  aktaOrNib      String?
+  address        String?
+  city           String?
+  province       String?
+  mapLocation    String?
+  picName        String?
+  picPosition    String?
+  picPhone       String?
+  picEmail       String?
+  contractStart  DateTime?
+  contractEnd    DateTime?
+  notes          String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
 
   users User[]
   sppgs Sppg[]
+
+  @@index([status])
 }
 
 model User {

@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { Building2, Pencil, Rocket, Search, Trash2, Users } from "lucide-react";
+import { Building2, Eye, Pencil, Rocket, Search, Trash2, Users } from "lucide-react";
 
 export interface TenantListRow {
   id: string;
   code: string;
   name: string;
+  status: "DRAFT" | "ACTIVE" | "SUSPEND" | "TERMINATE";
   picName: string | null;
   picPhone: string | null;
   sppgTotal: number;
@@ -16,29 +17,49 @@ export interface TenantListRow {
   totalUserCount: number;
 }
 
+function StatusBadge({ status }: { status: TenantListRow["status"] }) {
+  const styles: Record<TenantListRow["status"], string> = {
+    DRAFT: "bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30",
+    ACTIVE: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30",
+    SUSPEND: "bg-orange-500/15 text-orange-700 dark:text-orange-300 border-orange-500/30",
+    TERMINATE: "bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30",
+  };
+  return (
+    <span className={`px-1.5 py-0.5 rounded text-[10px] font-semibold border ${styles[status]}`}>
+      {status}
+    </span>
+  );
+}
+
 export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[] }) {
   const [tenants, setTenants] = useState(initialTenants);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("ALL");
   const [notice, setNotice] = useState<{ type: "success" | "error"; text: string } | null>(
     null
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return tenants;
-    return tenants.filter(
-      (t) =>
-        t.code.toLowerCase().includes(q) ||
-        t.name.toLowerCase().includes(q) ||
-        (t.picName ?? "").toLowerCase().includes(q)
-    );
-  }, [tenants, search]);
+    return tenants.filter((t) => {
+      if (statusFilter !== "ALL" && t.status !== statusFilter) return false;
+      if (
+        q &&
+        !t.code.toLowerCase().includes(q) &&
+        !t.name.toLowerCase().includes(q) &&
+        !(t.picName ?? "").toLowerCase().includes(q)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [tenants, search, statusFilter]);
 
   const kpis = useMemo(() => {
     return {
       totalTenants: tenants.length,
+      activeTenants: tenants.filter((t) => t.status === "ACTIVE").length,
       totalSppgs: tenants.reduce((sum, t) => sum + t.sppgTotal, 0),
-      totalGoLive: tenants.reduce((sum, t) => sum + t.sppgGoLive, 0),
       totalClients: tenants.reduce((sum, t) => sum + t.clientUserCount, 0),
     };
   }, [tenants]);
@@ -64,10 +85,10 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
         <div>
           <h1 className="text-lg font-semibold leading-tight flex items-center gap-2">
             <Building2 className="w-5 h-5 text-[var(--accent-primary)]" />
-            <span>Klien &amp; Yayasan Mitra</span>
+            <span>Klien &amp; Yayasan Resmi</span>
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
-            Satu sumber data klien Yayasan. Gunakan tombol Onboarding untuk menambah atau mengedit tenant melalui wizard terpadu.
+            Hanya menampilkan Yayasan yang sudah Go-Live (ACTIVE / SUSPEND / TERMINATE). Draft baru berada di menu Onboarding.
           </p>
         </div>
 
@@ -76,25 +97,25 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
           className="px-3 py-1.5 rounded-md bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium inline-flex items-center gap-1.5"
         >
           <Rocket className="w-3.5 h-3.5" />
-          <span>+ Onboarding Baru</span>
+          <span>Daftar Draft Onboarding</span>
         </Link>
       </div>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] text-[var(--text-muted)]">Total Yayasan</div>
+          <div className="text-[11px] text-[var(--text-muted)]">Total Klien</div>
           <div className="text-2xl font-bold mt-1">{kpis.totalTenants}</div>
+        </div>
+        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+          <div className="text-[11px] text-[var(--text-muted)]">Status ACTIVE</div>
+          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
+            {kpis.activeTenants}
+          </div>
         </div>
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
           <div className="text-[11px] text-[var(--text-muted)]">Total Unit SPPG</div>
           <div className="text-2xl font-bold mt-1">{kpis.totalSppgs}</div>
-        </div>
-        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-          <div className="text-[11px] text-[var(--text-muted)]">Resmi Go-Live</div>
-          <div className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1">
-            {kpis.totalGoLive}
-          </div>
         </div>
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
           <div className="text-[11px] text-[var(--text-muted)] flex items-center justify-between">
@@ -117,16 +138,28 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
         </div>
       )}
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Cari kode TNT-*, nama yayasan, atau PIC..."
-          className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-        />
+      {/* Filters */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative flex-1 min-w-[200px] max-w-md">
+          <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Cari kode TNT-*, nama yayasan, atau PIC..."
+            className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+          />
+        </div>
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value)}
+          className="px-2.5 py-1.5 text-xs rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
+        >
+          <option value="ALL">Semua Status</option>
+          <option value="ACTIVE">ACTIVE</option>
+          <option value="SUSPEND">SUSPEND</option>
+          <option value="TERMINATE">TERMINATE</option>
+        </select>
       </div>
 
       {/* Table */}
@@ -136,9 +169,9 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
             <thead>
               <tr className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[11px] font-semibold text-[var(--text-secondary)]">
                 <th className="py-2.5 px-3">Kode &amp; Nama Yayasan</th>
+                <th className="py-2.5 px-3">Status</th>
                 <th className="py-2.5 px-3">PIC &amp; Kontak</th>
                 <th className="py-2.5 px-3">SPPG (Go-Live / Total)</th>
-                <th className="py-2.5 px-3">Akun Client</th>
                 <th className="py-2.5 px-3 text-right">Aksi</th>
               </tr>
             </thead>
@@ -146,19 +179,25 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
               {filtered.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center text-[var(--text-muted)]">
-                    Tidak ada tenant yang sesuai pencarian.
+                    Tidak ada klien yang sesuai filter.
                   </td>
                 </tr>
               ) : (
                 filtered.map((t) => (
                   <tr key={t.id} className="hover:bg-[var(--bg-subtle)]/50">
                     <td className="py-2.5 px-3">
-                      <div className="font-semibold text-[var(--text-primary)]">
+                      <Link
+                        href={`/tenants/${t.id}`}
+                        className="font-semibold text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
+                      >
                         {t.name}
-                      </div>
+                      </Link>
                       <div className="text-[11px] font-mono text-[var(--text-muted)]">
                         {t.code}
                       </div>
+                    </td>
+                    <td className="py-2.5 px-3">
+                      <StatusBadge status={t.status} />
                     </td>
                     <td className="py-2.5 px-3">
                       <div>{t.picName ?? "-"}</div>
@@ -167,26 +206,26 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
                       </div>
                     </td>
                     <td className="py-2.5 px-3">
-                      <span
-                        className={`font-semibold ${
-                          t.sppgTotal > 0 && t.sppgGoLive === t.sppgTotal
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-amber-600 dark:text-amber-400"
-                        }`}
-                      >
+                      <span className="font-semibold text-emerald-600 dark:text-emerald-400">
                         {t.sppgGoLive}
                       </span>{" "}
-                      / {t.sppgTotal} unit
+                      / {t.sppgTotal} unit ({t.clientUserCount} akun)
                     </td>
-                    <td className="py-2.5 px-3">{t.clientUserCount} akun</td>
                     <td className="py-2.5 px-3">
                       <div className="flex items-center justify-end gap-1.5">
                         <Link
-                          href={`/onboarding?tenantId=${encodeURIComponent(t.id)}`}
-                          className="px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] font-medium inline-flex items-center gap-1"
+                          href={`/tenants/${t.id}`}
+                          className="px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] inline-flex items-center gap-1"
+                        >
+                          <Eye className="w-3 h-3" />
+                          <span>Detail</span>
+                        </Link>
+                        <Link
+                          href={`/onboarding/${t.id}`}
+                          className="px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] inline-flex items-center gap-1"
                         >
                           <Pencil className="w-3 h-3" />
-                          <span>Kelola / Edit</span>
+                          <span>Edit</span>
                         </Link>
                         <button
                           type="button"
@@ -197,7 +236,7 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
                               ? "Tidak dapat dihapus selama masih ada SPPG atau user terkait"
                               : "Hapus tenant"
                           }
-                          className="px-2 py-1 rounded border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                          className="px-2 py-1 rounded border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
