@@ -18,6 +18,8 @@ export interface OnboardingTenantOption {
   id: string;
   code: string;
   name: string;
+  picName: string | null;
+  picPhone: string | null;
   clientUserCount: number;
 }
 
@@ -40,24 +42,30 @@ export function OnboardingWizard({
   initialTenants,
   initialSppgs,
   initialSppgId,
+  initialTenantId,
 }: {
   isSuperadmin: boolean;
   initialTenants: OnboardingTenantOption[];
   initialSppgs: OnboardingSppgRow[];
   initialSppgId?: string;
+  initialTenantId?: string;
 }) {
   const [tenants, setTenants] = useState(initialTenants);
   const [sppgs, setSppgs] = useState(initialSppgs);
 
+  const isEditTenantMode = Boolean(initialTenantId && isSuperadmin);
   const pendingSppgs = sppgs.filter((s) => !s.goLiveAt);
   const initialSelected =
-    sppgs.find((s) => s.id === initialSppgId) ?? pendingSppgs[0] ?? null;
+    sppgs.find((s) => s.id === initialSppgId) ??
+    (initialTenantId ? sppgs.find((s) => s.tenantId === initialTenantId) : null) ??
+    pendingSppgs[0] ??
+    null;
 
   const [step, setStep] = useState<number>(
-    isSuperadmin ? (initialSelected ? 4 : 1) : 4
+    isEditTenantMode ? 1 : isSuperadmin ? (initialSppgId ? 4 : 1) : 4
   );
   const [selectedTenantId, setSelectedTenantId] = useState(
-    initialSelected?.tenantId ?? initialTenants[0]?.id ?? ""
+    initialTenantId ?? initialSelected?.tenantId ?? initialTenants[0]?.id ?? ""
   );
   const [selectedSppgId, setSelectedSppgId] = useState(initialSelected?.id ?? "");
 
@@ -94,6 +102,62 @@ export function OnboardingWizard({
 
   const selectedSppg = sppgs.find((s) => s.id === selectedSppgId) ?? null;
   const selectedTenant = tenants.find((t) => t.id === selectedTenantId) ?? null;
+  const tenantSppgs = sppgs.filter((s) => s.tenantId === selectedTenantId);
+
+  // Edit existing tenant form state
+  const [eName, setEName] = useState(selectedTenant?.name ?? "");
+  const [ePicName, setEPicName] = useState(selectedTenant?.picName ?? "");
+  const [ePicPhone, setEPicPhone] = useState(selectedTenant?.picPhone ?? "");
+
+  useEffect(() => {
+    if (!selectedTenant) return;
+    setEName(selectedTenant.name);
+    setEPicName(selectedTenant.picName ?? "");
+    setEPicPhone(selectedTenant.picPhone ?? "");
+  }, [selectedTenantId, selectedTenant?.name, selectedTenant?.picName, selectedTenant?.picPhone]);
+
+  const updateTenant = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTenantId) return;
+    setNotice(null);
+    const res = await fetch("/api/admin/tenants", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tenantId: selectedTenantId,
+        name: eName,
+        picName: ePicName,
+        picPhone: ePicPhone,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      setNotice({ type: "error", text: data.error ?? "Gagal memperbarui tenant." });
+      return;
+    }
+    setTenants((prev) =>
+      prev.map((t) =>
+        t.id === selectedTenantId
+          ? {
+              ...t,
+              name: data.tenant.name,
+              picName: data.tenant.picName,
+              picPhone: data.tenant.picPhone,
+            }
+          : t
+      )
+    );
+    setSppgs((prev) =>
+      prev.map((s) =>
+        s.tenantId === selectedTenantId ? { ...s, tenantName: data.tenant.name } : s
+      )
+    );
+    setNotice({
+      type: "success",
+      text: `Data Tenant ${data.tenant.code} berhasil diperbarui.`,
+    });
+    setStep(2);
+  };
 
   const resumeSppg = (s: OnboardingSppgRow) => {
     setSelectedSppgId(s.id);
@@ -128,6 +192,8 @@ export function OnboardingWizard({
       id: data.tenant.id,
       code: data.tenant.code,
       name: data.tenant.name,
+      picName: data.tenant.picName,
+      picPhone: data.tenant.picPhone,
       clientUserCount: 0,
     };
     setTenants((prev) => [...prev, created]);
@@ -323,14 +389,30 @@ export function OnboardingWizard({
 
   return (
     <div className="space-y-4">
-      <div>
-        <h1 className="text-lg font-semibold leading-tight flex items-center gap-2">
-          <Rocket className="w-5 h-5 text-[var(--accent-primary)]" />
-          <span>Onboarding SPPG Terpadu (Go-Live Wizard)</span>
-        </h1>
-        <p className="text-xs text-[var(--text-muted)]">
-          Alur 5 langkah dari registrasi Yayasan hingga Mini PC aktif, checklist 10 area, dan resmi Go-Live.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-lg font-semibold leading-tight flex items-center gap-2">
+            <Rocket className="w-5 h-5 text-[var(--accent-primary)]" />
+            <span>
+              {isEditTenantMode && selectedTenant
+                ? `Kelola Tenant: ${selectedTenant.code}`
+                : "Onboarding SPPG Terpadu (Go-Live Wizard)"}
+            </span>
+          </h1>
+          <p className="text-xs text-[var(--text-muted)]">
+            {isEditTenantMode
+              ? "Perbarui data Yayasan, kelola unit SPPG, akun client, provisioning, dan status Go-Live dalam 1 wizard."
+              : "Alur 5 langkah dari registrasi Yayasan hingga Mini PC aktif, checklist 10 area, dan resmi Go-Live."}
+          </p>
+        </div>
+        {isSuperadmin && (
+          <Link
+            href="/tenants"
+            className="px-3 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium"
+          >
+            ← Daftar Klien / Tenant
+          </Link>
+        )}
       </div>
 
       {/* Resume Pending Queue */}
@@ -401,81 +483,160 @@ export function OnboardingWizard({
       {/* STEP 1: TENANT */}
       {step === 1 && isSuperadmin && (
         <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-4">
-          <div className="space-y-2">
-            <h2 className="text-sm font-semibold">Pilih Yayasan / Mitra Eksisting</h2>
-            <div className="flex flex-wrap gap-2">
-              <select
-                value={selectedTenantId}
-                onChange={(e) => setSelectedTenantId(e.target.value)}
-                className="flex-1 min-w-[240px] px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              >
-                {tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.code} — {t.name} ({t.clientUserCount} akun client)
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={!selectedTenantId}
-                onClick={() => setStep(2)}
-                className="px-3 py-1.5 rounded bg-[var(--accent-primary)] text-white text-xs font-medium cursor-pointer"
-              >
-                Lanjut Langkah 2 →
-              </button>
-            </div>
-          </div>
+          {isEditTenantMode && selectedTenant ? (
+            <form onSubmit={updateTenant} className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">
+                  Edit Data Yayasan / Mitra
+                </h2>
+                <span className="font-mono text-[11px] px-2 py-0.5 rounded bg-[var(--bg-subtle)]">
+                  Kode: {selectedTenant.code}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
+                <input
+                  type="text"
+                  required
+                  value={eName}
+                  onChange={(e) => setEName(e.target.value)}
+                  placeholder="Nama Yayasan / Mitra"
+                  className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                />
+                <input
+                  type="text"
+                  value={ePicName}
+                  onChange={(e) => setEPicName(e.target.value)}
+                  placeholder="Nama PIC"
+                  className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                />
+                <input
+                  type="text"
+                  value={ePicPhone}
+                  onChange={(e) => setEPicPhone(e.target.value)}
+                  placeholder="No. WA PIC"
+                  className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                />
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded bg-[var(--accent-primary)] text-white text-xs font-medium cursor-pointer"
+                >
+                  Simpan &amp; Lanjut Langkah 2 →
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStep(2)}
+                  className="px-3 py-1.5 rounded border border-[var(--border-subtle)] text-xs cursor-pointer"
+                >
+                  Lewati Edit →
+                </button>
+              </div>
+            </form>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <h2 className="text-sm font-semibold">Pilih Yayasan / Mitra Eksisting</h2>
+                <div className="flex flex-wrap gap-2">
+                  <select
+                    value={selectedTenantId}
+                    onChange={(e) => setSelectedTenantId(e.target.value)}
+                    className="flex-1 min-w-[240px] px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                  >
+                    {tenants.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.code} — {t.name} ({t.clientUserCount} akun client)
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    disabled={!selectedTenantId}
+                    onClick={() => setStep(2)}
+                    className="px-3 py-1.5 rounded bg-[var(--accent-primary)] text-white text-xs font-medium cursor-pointer"
+                  >
+                    Lanjut Langkah 2 →
+                  </button>
+                </div>
+              </div>
 
-          <form onSubmit={createTenant} className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
-            <div className="text-xs font-semibold">Atau Daftarkan Yayasan Baru</div>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-              <input
-                type="text"
-                required
-                value={tCode}
-                onChange={(e) => setTCode(e.target.value)}
-                placeholder="Kode (TNT-BARU)"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-              <input
-                type="text"
-                required
-                value={tName}
-                onChange={(e) => setTName(e.target.value)}
-                placeholder="Nama Yayasan / Mitra"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-              <input
-                type="text"
-                value={tPic}
-                onChange={(e) => setTPic(e.target.value)}
-                placeholder="Nama PIC"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-              <input
-                type="text"
-                value={tPhone}
-                onChange={(e) => setTPhone(e.target.value)}
-                placeholder="No. WA PIC"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-medium cursor-pointer"
-            >
-              Simpan Tenant &amp; Lanjut →
-            </button>
-          </form>
+              <form onSubmit={createTenant} className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+                <div className="text-xs font-semibold">Atau Daftarkan Yayasan Baru</div>
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={tCode}
+                    onChange={(e) => setTCode(e.target.value)}
+                    placeholder="Kode (TNT-BARU)"
+                    className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                  />
+                  <input
+                    type="text"
+                    required
+                    value={tName}
+                    onChange={(e) => setTName(e.target.value)}
+                    placeholder="Nama Yayasan / Mitra"
+                    className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                  />
+                  <input
+                    type="text"
+                    value={tPic}
+                    onChange={(e) => setTPic(e.target.value)}
+                    placeholder="Nama PIC"
+                    className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                  />
+                  <input
+                    type="text"
+                    value={tPhone}
+                    onChange={(e) => setTPhone(e.target.value)}
+                    placeholder="No. WA PIC"
+                    className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  className="px-3 py-1.5 rounded bg-emerald-600 text-white text-xs font-medium cursor-pointer"
+                >
+                  Simpan Tenant &amp; Lanjut →
+                </button>
+              </form>
+            </>
+          )}
         </div>
       )}
 
       {/* STEP 2: SPPG */}
       {step === 2 && isSuperadmin && (
-        <form
-          onSubmit={createSppg}
-          className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
-        >
+        <div className="space-y-3">
+          {tenantSppgs.length > 0 && (
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2">
+              <div className="text-xs font-semibold">
+                Unit SPPG Milik {selectedTenant?.name} ({tenantSppgs.length})
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {tenantSppgs.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() => resumeSppg(s)}
+                    className={`px-2.5 py-1.5 rounded border text-[11px] cursor-pointer ${
+                      s.id === selectedSppgId
+                        ? "border-[var(--accent-primary)] bg-[var(--accent-primary)]/10 font-semibold"
+                        : "border-[var(--border-subtle)] bg-[var(--bg-subtle)]"
+                    }`}
+                  >
+                    {s.code} — {s.name} ({s.goLiveAt ? "GO-LIVE" : "ONBOARDING"})
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <form
+            onSubmit={createSppg}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
+          >
           <h2 className="text-sm font-semibold">
             Daftarkan Unit SPPG Baru ({selectedTenant?.name ?? "Pilih Tenant di Langkah 1"})
           </h2>
@@ -529,6 +690,7 @@ export function OnboardingWizard({
             Simpan SPPG &amp; Lanjut Langkah 3 →
           </button>
         </form>
+        </div>
       )}
 
       {/* STEP 3: CLIENT USER */}

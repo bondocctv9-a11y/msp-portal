@@ -67,7 +67,7 @@ export function AdminConsole({
   initialSppgs: SppgRow[];
   initialAudits: AuditRow[];
 }) {
-  const [tab, setTab] = useState<"SPPG" | "TENANT" | "AUDIT" | "SYSTEM">("SPPG");
+  const [tab, setTab] = useState<"SPPG" | "AUDIT" | "SYSTEM">("SPPG");
   const [tenants, setTenants] = useState(initialTenants);
   const [sppgs, setSppgs] = useState(initialSppgs);
   const [audits, setAudits] = useState(initialAudits);
@@ -348,6 +348,13 @@ export function AdminConsole({
         </div>
         <div className="flex items-center gap-2">
           <Link
+            href="/tenants"
+            className="px-3 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium inline-flex items-center gap-1.5"
+          >
+            <Building2 className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+            <span>Klien / Tenant</span>
+          </Link>
+          <Link
             href="/provisioning"
             className="px-3 py-1.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-medium inline-flex items-center gap-1.5"
           >
@@ -399,7 +406,6 @@ export function AdminConsole({
         {(
           [
             ["SPPG", `Unit SPPG (${sppgs.length})`, Server],
-            ["TENANT", `Tenant / Yayasan (${tenants.length})`, Building2],
             ["AUDIT", `Audit Logs (${audits.length})`, History],
             ["SYSTEM", "Sistem & Update", GitBranch],
           ] as const
@@ -656,154 +662,6 @@ export function AdminConsole({
                     </div>
                   </div>
                 )
-              )
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* TAB: TENANT / YAYASAN */}
-      {tab === "TENANT" && (
-        <div className="space-y-4">
-          <form
-            onSubmit={createTenant}
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
-          >
-            <h2 className="text-sm font-semibold flex items-center gap-1.5">
-              <Building2 className="w-4 h-4 text-[var(--accent-primary)]" />
-              <span>Tambah Tenant / Yayasan Mitra</span>
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-2">
-              <input
-                type="text"
-                required
-                value={tCode}
-                onChange={(e) => setTCode(e.target.value)}
-                placeholder="Kode (TNT-CONTOH)"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-              <input
-                type="text"
-                required
-                value={tName}
-                onChange={(e) => setTName(e.target.value)}
-                placeholder="Nama Yayasan / Mitra"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-              <input
-                type="text"
-                value={tPic}
-                onChange={(e) => setTPic(e.target.value)}
-                placeholder="Nama PIC"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-              <input
-                type="text"
-                value={tPhone}
-                onChange={(e) => setTPhone(e.target.value)}
-                placeholder="No. HP / WA PIC"
-                className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-3 py-1.5 rounded bg-[var(--accent-primary)] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Simpan Tenant</span>
-            </button>
-          </form>
-
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-y divide-[var(--border-subtle)] text-xs">
-            {tenants.map((t) =>
-              editingTenantId === t.id ? (
-                <div key={t.id} className="p-3 bg-[var(--bg-subtle)]/50 space-y-2">
-                  <div className="font-mono font-semibold text-[11px]">Edit {t.code}</div>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-                    <input
-                      type="text"
-                      value={editTenant.name}
-                      onChange={(e) =>
-                        setEditTenant((p) => ({ ...p, name: e.target.value }))
-                      }
-                      placeholder="Nama Yayasan"
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                    />
-                    <input
-                      type="text"
-                      value={editTenant.picName}
-                      onChange={(e) =>
-                        setEditTenant((p) => ({ ...p, picName: e.target.value }))
-                      }
-                      placeholder="Nama PIC"
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                    />
-                    <input
-                      type="text"
-                      value={editTenant.picPhone}
-                      onChange={(e) =>
-                        setEditTenant((p) => ({ ...p, picPhone: e.target.value }))
-                      }
-                      placeholder="No. HP PIC"
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)]"
-                    />
-                  </div>
-                  <div className="flex gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => void saveEditTenant(t.id)}
-                      className="px-2.5 py-1 rounded bg-emerald-600 text-white text-[11px] cursor-pointer"
-                    >
-                      Simpan
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setEditingTenantId(null)}
-                      className="px-2.5 py-1 rounded border border-[var(--border-subtle)] text-[11px] cursor-pointer"
-                    >
-                      Batal
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div
-                  key={t.id}
-                  className="p-3 flex flex-wrap items-center justify-between gap-2"
-                >
-                  <div>
-                    <div className="font-semibold">
-                      {t.code} — {t.name}
-                    </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      PIC: {t.picName ?? "-"} {t.picPhone ? `(${t.picPhone})` : ""} •{" "}
-                      {t._count.sppgs} SPPG • {t._count.users} User
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      onClick={() => startEditTenant(t)}
-                      className="px-2.5 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <Pencil className="w-3 h-3" />
-                      <span>Edit</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={t._count.sppgs > 0 || t._count.users > 0}
-                      onClick={() => void deleteTenant(t)}
-                      title={
-                        t._count.sppgs > 0 || t._count.users > 0
-                          ? "Tidak dapat dihapus selama masih ada SPPG atau user terkait"
-                          : "Hapus tenant"
-                      }
-                      className="px-2.5 py-1 rounded border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] inline-flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-                    >
-                      <Trash2 className="w-3 h-3" />
-                      <span>Hapus</span>
-                    </button>
-                  </div>
-                </div>
               )
             )}
           </div>

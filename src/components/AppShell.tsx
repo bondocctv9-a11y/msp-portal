@@ -132,7 +132,8 @@ export function AppShell({ user, openAlertsCount, children }: AppShellProps) {
           {
             title: "Administrasi",
             items: [
-              { href: "/admin", label: "Admin Master Data", icon: Building2 },
+              { href: "/tenants", label: "Klien / Tenant", icon: Building2 },
+              { href: "/admin", label: "Admin Master Data", icon: Server },
               { href: "/admin/users", label: "Manajemen User", icon: Users },
             ],
           },

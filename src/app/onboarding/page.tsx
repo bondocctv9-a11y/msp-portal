@@ -8,13 +8,13 @@ import { OnboardingWizard } from "@/components/OnboardingWizard";
 export default async function OnboardingPage({
   searchParams,
 }: {
-  searchParams: Promise<{ sppgId?: string }>;
+  searchParams: Promise<{ sppgId?: string; tenantId?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   if (!canAccessPools(user.role)) redirect("/fleet");
 
-  const { sppgId } = await searchParams;
+  const { sppgId, tenantId } = await searchParams;
   const isSuperadmin = user.role === "superadmin";
 
   const [tenants, sppgs] = await Promise.all([
@@ -50,10 +50,13 @@ export default async function OnboardingPage({
       <OnboardingWizard
         isSuperadmin={isSuperadmin}
         initialSppgId={sppgId}
+        initialTenantId={tenantId}
         initialTenants={tenants.map((t) => ({
           id: t.id,
           code: t.code,
           name: t.name,
+          picName: t.picName,
+          picPhone: t.picPhone,
           clientUserCount: t._count.users,
         }))}
         initialSppgs={sppgs.map((s) => ({
