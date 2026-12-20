@@ -114,9 +114,11 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
   const [goLiveFilter, setGoLiveFilter] = useState("ALL");
   const [refreshing, setRefreshing] = useState(false);
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<string>(() =>
-    new Date().toLocaleTimeString("id-ID")
-  );
+  const [lastUpdated, setLastUpdated] = useState<string>("");
+
+  useEffect(() => {
+    setLastUpdated(new Date().toLocaleTimeString("id-ID"));
+  }, []);
 
   const clusters = useMemo(
     () => Array.from(new Set(fleet.map((f) => f.cluster))).sort(),
@@ -188,7 +190,8 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
             Monitoring Armada & Telemetri Mini PC
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
-            Pemantauan real-time status Tailscale, SIPGN, onvif-agent, NVR RTSP, kamera kritis, dan retensi. • Diperbarui: {lastUpdated}
+            Pemantauan real-time status Tailscale, SIPGN, onvif-agent, NVR RTSP, kamera kritis, dan retensi.
+            {lastUpdated ? ` • Diperbarui: ${lastUpdated}` : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
