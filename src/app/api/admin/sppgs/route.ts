@@ -17,6 +17,11 @@ export async function POST(req: NextRequest) {
   const tenantId = String(body?.tenantId ?? "").trim();
   const cluster = String(body?.cluster ?? "").trim();
   const address = body?.address ? String(body.address).trim() : null;
+  const mapLocation = body?.mapLocation ? String(body.mapLocation).trim() : null;
+  const picName = body?.picName ? String(body.picName).trim() : null;
+  const picPhone = body?.picPhone ? String(body.picPhone).trim() : null;
+  const ispProvider = body?.ispProvider ? String(body.ispProvider).trim() : null;
+  const lanTopology = body?.lanTopology ? String(body.lanTopology).trim() : "DIRECT_ROUTER";
   const nvrLocalIp = body?.nvrLocalIp ? String(body.nvrLocalIp).trim() : null;
   const targetCameraCount = Number(body?.targetCameraCount ?? 10);
 
@@ -43,6 +48,11 @@ export async function POST(req: NextRequest) {
       tenantId,
       cluster,
       address,
+      mapLocation,
+      picName,
+      picPhone,
+      ispProvider,
+      lanTopology,
       nvrLocalIp,
       targetCameraCount:
         Number.isFinite(targetCameraCount) && targetCameraCount >= 1
@@ -85,6 +95,15 @@ export async function PATCH(req: NextRequest) {
     const cluster = String(body?.cluster ?? "").trim();
     const tenantId = String(body?.tenantId ?? "").trim();
     const address = body?.address !== undefined ? (String(body.address).trim() || null) : undefined;
+    const mapLocation =
+      body?.mapLocation !== undefined ? (String(body.mapLocation).trim() || null) : undefined;
+    const picName = body?.picName !== undefined ? (String(body.picName).trim() || null) : undefined;
+    const picPhone =
+      body?.picPhone !== undefined ? (String(body.picPhone).trim() || null) : undefined;
+    const ispProvider =
+      body?.ispProvider !== undefined ? (String(body.ispProvider).trim() || null) : undefined;
+    const lanTopology =
+      body?.lanTopology !== undefined ? (String(body.lanTopology).trim() || "DIRECT_ROUTER") : undefined;
     const nvrLocalIp =
       body?.nvrLocalIp !== undefined ? (String(body.nvrLocalIp).trim() || null) : undefined;
     const targetCameraCount =
@@ -104,6 +123,11 @@ export async function PATCH(req: NextRequest) {
         cluster,
         tenantId,
         ...(address !== undefined ? { address } : {}),
+        ...(mapLocation !== undefined ? { mapLocation } : {}),
+        ...(picName !== undefined ? { picName } : {}),
+        ...(picPhone !== undefined ? { picPhone } : {}),
+        ...(ispProvider !== undefined ? { ispProvider } : {}),
+        ...(lanTopology !== undefined ? { lanTopology } : {}),
         ...(nvrLocalIp !== undefined ? { nvrLocalIp } : {}),
         ...(targetCameraCount !== undefined &&
         Number.isFinite(targetCameraCount) &&

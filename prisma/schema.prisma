@@ -162,6 +162,11 @@ model Sppg {
   tenantId          String
   cluster           String
   address           String?
+  mapLocation       String?
+  picName           String?
+  picPhone          String?
+  ispProvider       String?
+  lanTopology       String?      @default("DIRECT_ROUTER")
   nvrLocalIp        String?
   targetCameraCount Int          @default(10)
   apiTokenHash      String

@@ -48,6 +48,11 @@ export interface WizardSppgRow {
   name: string;
   cluster: string;
   address: string | null;
+  mapLocation: string | null;
+  picName: string | null;
+  picPhone: string | null;
+  ispProvider: string | null;
+  lanTopology: string | null;
   nvrLocalIp: string | null;
   targetCameraCount: number;
   lastSeenAt: string | null;
@@ -56,6 +61,12 @@ export interface WizardSppgRow {
   wgIp: string | null;
   coveredAreasCount: number;
 }
+
+const LAN_TOPOLOGY_LABELS: Record<string, string> = {
+  DIRECT_ROUTER: "Direct Router (LAN Wi-Fi Router)",
+  POE_SWITCH: "PoE Switch Lokal",
+  NVR_SECONDARY: "Secondary LAN Port NVR",
+};
 
 export interface WizardClientUser {
   id: string;
@@ -131,13 +142,19 @@ export function TenantWizard({
     null
   );
 
-  // Add SPPG form (Step 2)
+  // Add / Edit SPPG form (Step 2)
   const [sCode, setSCode] = useState("");
   const [sName, setSName] = useState("");
   const [sCluster, setSCluster] = useState("Jabodetabek");
   const [sNvrIp, setSNvrIp] = useState("192.168.1.100");
   const [sTargetCam, setSTargetCam] = useState(10);
   const [sAddress, setSAddress] = useState("");
+  const [sMapLocation, setSMapLocation] = useState("");
+  const [sPicName, setSPicName] = useState("");
+  const [sPicPhone, setSPicPhone] = useState("");
+  const [sIspProvider, setSIspProvider] = useState("");
+  const [sLanTopology, setSLanTopology] = useState("DIRECT_ROUTER");
+  const [editingSppgId, setEditingSppgId] = useState<string | null>(null);
 
   // Add Client User form (Step 3)
   const [uName, setUName] = useState("");
@@ -211,9 +228,89 @@ export function TenantWizard({
     setStep(targetStep);
   };
 
-  const handleAddSppg = async (e: React.FormEvent) => {
+  const resetSppgForm = () => {
+    setEditingSppgId(null);
+    setSCode("");
+    setSName("");
+    setSCluster("Jabodetabek");
+    setSNvrIp("192.168.1.100");
+    setSTargetCam(10);
+    setSAddress("");
+    setSMapLocation("");
+    setSPicName("");
+    setSPicPhone("");
+    setSIspProvider("");
+    setSLanTopology("DIRECT_ROUTER");
+  };
+
+  const startEditSppg = (s: WizardSppgRow) => {
+    setEditingSppgId(s.id);
+    setSCode(s.code);
+    setSName(s.name);
+    setSCluster(s.cluster);
+    setSNvrIp(s.nvrLocalIp ?? "");
+    setSTargetCam(s.targetCameraCount);
+    setSAddress(s.address ?? "");
+    setSMapLocation(s.mapLocation ?? "");
+    setSPicName(s.picName ?? "");
+    setSPicPhone(s.picPhone ?? "");
+    setSIspProvider(s.ispProvider ?? "");
+    setSLanTopology(s.lanTopology ?? "DIRECT_ROUTER");
+  };
+
+  const handleSubmitSppg = async (e: React.FormEvent) => {
     e.preventDefault();
     setNotice(null);
+
+    if (editingSppgId) {
+      const res = await fetch("/api/admin/sppgs", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sppgId: editingSppgId,
+          action: "update",
+          name: sName,
+          tenantId: tenant.id,
+          cluster: sCluster,
+          nvrLocalIp: sNvrIp,
+          targetCameraCount: sTargetCam,
+          address: sAddress,
+          mapLocation: sMapLocation,
+          picName: sPicName,
+          picPhone: sPicPhone,
+          ispProvider: sIspProvider,
+          lanTopology: sLanTopology,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "error", text: data.error ?? "Gagal memperbarui unit SPPG." });
+        return;
+      }
+      setSppgs((prev) =>
+        prev.map((row) =>
+          row.id === editingSppgId
+            ? {
+                ...row,
+                name: data.sppg.name,
+                cluster: data.sppg.cluster,
+                address: data.sppg.address,
+                mapLocation: data.sppg.mapLocation,
+                picName: data.sppg.picName,
+                picPhone: data.sppg.picPhone,
+                ispProvider: data.sppg.ispProvider,
+                lanTopology: data.sppg.lanTopology,
+                nvrLocalIp: data.sppg.nvrLocalIp,
+                targetCameraCount: data.sppg.targetCameraCount,
+              }
+            : row
+        )
+      );
+      resetSppgForm();
+      setNotice({ type: "success", text: `Unit ${data.sppg.code} berhasil diperbarui.` });
+      return;
+    }
+
     const res = await fetch("/api/admin/sppgs", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -225,6 +322,11 @@ export function TenantWizard({
         nvrLocalIp: sNvrIp,
         targetCameraCount: sTargetCam,
         address: sAddress,
+        mapLocation: sMapLocation,
+        picName: sPicName,
+        picPhone: sPicPhone,
+        ispProvider: sIspProvider,
+        lanTopology: sLanTopology,
       }),
     });
     const data = await res.json();
@@ -238,6 +340,11 @@ export function TenantWizard({
       name: data.sppg.name,
       cluster: data.sppg.cluster,
       address: data.sppg.address,
+      mapLocation: data.sppg.mapLocation,
+      picName: data.sppg.picName,
+      picPhone: data.sppg.picPhone,
+      ispProvider: data.sppg.ispProvider,
+      lanTopology: data.sppg.lanTopology,
       nvrLocalIp: data.sppg.nvrLocalIp,
       targetCameraCount: data.sppg.targetCameraCount,
       lastSeenAt: null,
@@ -249,9 +356,7 @@ export function TenantWizard({
     setSppgs((prev) => [...prev, created]);
     setSelectedSppgId(created.id);
     setRawToken(data.rawToken);
-    setSCode("");
-    setSName("");
-    setSAddress("");
+    resetSppgForm();
     setNotice({
       type: "success",
       text: `Unit ${created.code} ditambahkan (token siap di Tab Provisioning).`,
@@ -794,66 +899,188 @@ export function TenantWizard({
         <div className="space-y-4">
           {canEditTenant && (
             <form
-              onSubmit={handleAddSppg}
-              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
+              onSubmit={handleSubmitSppg}
+              className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-4"
             >
-              <h2 className="text-sm font-semibold">Tambah Unit SPPG</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
-                <input
-                  type="text"
-                  required
-                  value={sCode}
-                  onChange={(e) => setSCode(e.target.value)}
-                  placeholder="Kode (SPPG-JKT-005)"
-                  className="px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                />
-                <input
-                  type="text"
-                  required
-                  value={sName}
-                  onChange={(e) => setSName(e.target.value)}
-                  placeholder="Nama SPPG"
-                  className="px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                />
-                <input
-                  type="text"
-                  required
-                  value={sCluster}
-                  onChange={(e) => setSCluster(e.target.value)}
-                  placeholder="Klaster"
-                  className="px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                />
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="text-sm font-semibold">
+                  {editingSppgId ? `Edit Unit SPPG (${sCode})` : "Tambah Unit SPPG Baru"}
+                </h2>
+                {editingSppgId && (
+                  <button
+                    type="button"
+                    onClick={resetSppgForm}
+                    className="px-2.5 py-1 rounded border border-[var(--border-subtle)] text-[11px] cursor-pointer"
+                  >
+                    Batal Edit
+                  </button>
+                )}
               </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-xs">
-                <input
-                  type="text"
-                  value={sNvrIp}
-                  onChange={(e) => setSNvrIp(e.target.value)}
-                  placeholder="IP NVR Lokal"
-                  className="px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono"
-                />
-                <input
-                  type="number"
-                  min={10}
-                  value={sTargetCam}
-                  onChange={(e) => setSTargetCam(Number(e.target.value))}
-                  className="px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                />
-                <input
-                  type="text"
-                  value={sAddress}
-                  onChange={(e) => setSAddress(e.target.value)}
-                  placeholder="Alamat SPPG (opsional)"
-                  className="px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
-                />
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+                {/* Seksi 1: Identitas & Lokasi */}
+                <div className="space-y-2.5 p-3 rounded-md bg-[var(--bg-subtle)]/40 border border-[var(--border-subtle)]">
+                  <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                    1. Identitas &amp; Lokasi
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[var(--text-muted)]">Kode SPPG *</label>
+                      <input
+                        type="text"
+                        required
+                        disabled={Boolean(editingSppgId)}
+                        value={sCode}
+                        onChange={(e) => setSCode(e.target.value.toUpperCase())}
+                        placeholder="SPPG-JKT-005"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono disabled:opacity-60"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[11px] text-[var(--text-muted)]">Klaster *</label>
+                      <input
+                        type="text"
+                        required
+                        value={sCluster}
+                        onChange={(e) => setSCluster(e.target.value)}
+                        placeholder="Jabodetabek"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-[11px] text-[var(--text-muted)]">Nama Unit SPPG *</label>
+                      <input
+                        type="text"
+                        required
+                        value={sName}
+                        onChange={(e) => setSName(e.target.value)}
+                        placeholder="Contoh: SPPG Kebon Sirih"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-[11px] text-[var(--text-muted)]">Alamat Lokasi</label>
+                      <input
+                        type="text"
+                        value={sAddress}
+                        onChange={(e) => setSAddress(e.target.value)}
+                        placeholder="Jl. ..."
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                      />
+                    </div>
+                    <div className="space-y-1 sm:col-span-2">
+                      <label className="text-[11px] text-[var(--text-muted)]">
+                        Link Google Maps / Koordinat (lat, lng)
+                      </label>
+                      <input
+                        type="text"
+                        value={sMapLocation}
+                        onChange={(e) => setSMapLocation(e.target.value)}
+                        placeholder="https://maps.google.com/... atau -6.2088, 106.8456"
+                        className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Seksi 2 & 3: PIC Lokasi + Jaringan/Teknis */}
+                <div className="space-y-3">
+                  <div className="space-y-2.5 p-3 rounded-md bg-[var(--bg-subtle)]/40 border border-[var(--border-subtle)]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                      2. PIC Lokasi / Kepala SPPG
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-[var(--text-muted)]">Nama Kepala SPPG</label>
+                        <input
+                          type="text"
+                          value={sPicName}
+                          onChange={(e) => setSPicName(e.target.value)}
+                          placeholder="Nama lengkap"
+                          className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-[var(--text-muted)]">No. HP / WA</label>
+                        <input
+                          type="text"
+                          value={sPicPhone}
+                          onChange={(e) => setSPicPhone(e.target.value)}
+                          placeholder="0812xxxxxxxx"
+                          className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2.5 p-3 rounded-md bg-[var(--bg-subtle)]/40 border border-[var(--border-subtle)]">
+                    <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--text-secondary)]">
+                      3. Jaringan &amp; Perangkat (Juknis)
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-[var(--text-muted)]">IP NVR Lokal</label>
+                        <input
+                          type="text"
+                          value={sNvrIp}
+                          onChange={(e) => setSNvrIp(e.target.value)}
+                          placeholder="192.168.1.100"
+                          className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-[var(--text-muted)]">Target Kamera (Min. 10)</label>
+                        <input
+                          type="number"
+                          min={10}
+                          value={sTargetCam}
+                          onChange={(e) => setSTargetCam(Number(e.target.value))}
+                          className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-[var(--text-muted)]">Provider ISP</label>
+                        <input
+                          type="text"
+                          value={sIspProvider}
+                          onChange={(e) => setSIspProvider(e.target.value)}
+                          placeholder="Indihome / Biznet / Iconnet"
+                          className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-[11px] text-[var(--text-muted)]">Topologi LAN</label>
+                        <select
+                          value={sLanTopology}
+                          onChange={(e) => setSLanTopology(e.target.value)}
+                          className="w-full px-2.5 py-1.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)]"
+                        >
+                          <option value="DIRECT_ROUTER">Direct Router (Wi-Fi Router)</option>
+                          <option value="POE_SWITCH">PoE Switch Lokal</option>
+                          <option value="NVR_SECONDARY">Secondary LAN Port NVR</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
-              <button
-                type="submit"
-                className="px-3 py-1.5 rounded bg-[var(--accent-primary)] text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Tambah SPPG</span>
-              </button>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                <button
+                  type="submit"
+                  className="px-3.5 py-1.5 rounded bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  {editingSppgId ? <Save className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+                  <span>{editingSppgId ? "Simpan Perubahan SPPG" : "Tambah Unit SPPG"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void goToStep(3)}
+                  className="px-3.5 py-1.5 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-xs font-medium cursor-pointer"
+                >
+                  Lanjut Tab 3 (Akun Client) →
+                </button>
+              </div>
             </form>
           )}
 
@@ -863,49 +1090,86 @@ export function TenantWizard({
                 Belum ada unit SPPG untuk yayasan ini.
               </div>
             ) : (
-              sppgs.map((s) => (
-                <div key={s.id} className="p-3 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="font-semibold">
-                      {s.code} — {s.name}
+              sppgs.map((s) => {
+                const sppgMap = s.mapLocation ? getMapsHref(s.mapLocation) : null;
+                return (
+                  <div key={s.id} className="p-3.5 flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold">
+                          {s.code} — {s.name}
+                        </span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            s.goLiveAt
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                          }`}
+                        >
+                          {s.goLiveAt ? "GO-LIVE" : "ONBOARDING"}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        {s.cluster} • NVR: <span className="font-mono">{s.nvrLocalIp ?? "-"}</span> • Target: {s.targetCameraCount} kamera • Area: {s.coveredAreasCount}/10 •{" "}
+                        <span
+                          className={
+                            s.wgOk
+                              ? "text-emerald-600 dark:text-emerald-400 font-medium"
+                              : "text-[var(--text-muted)]"
+                          }
+                        >
+                          WG: {s.wgOk ? s.wgIp ?? "ONLINE" : "OFFLINE"}
+                        </span>
+                      </div>
+                      <div className="text-[11px] text-[var(--text-secondary)] flex flex-wrap gap-x-3 gap-y-0.5">
+                        {s.picName && (
+                          <span>
+                            PIC: {s.picName} {s.picPhone ? `(${s.picPhone})` : ""}
+                          </span>
+                        )}
+                        {s.ispProvider && <span>ISP: {s.ispProvider}</span>}
+                        {s.lanTopology && (
+                          <span>Topologi: {LAN_TOPOLOGY_LABELS[s.lanTopology] ?? s.lanTopology}</span>
+                        )}
+                        {sppgMap && (
+                          <a
+                            href={sppgMap}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-[var(--accent-primary)] hover:underline inline-flex items-center gap-0.5"
+                          >
+                            <MapPin className="w-3 h-3" />
+                            <span>Maps</span>
+                          </a>
+                        )}
+                      </div>
                     </div>
-                    <div className="text-[11px] text-[var(--text-muted)]">
-                      {s.cluster} • NVR: {s.nvrLocalIp ?? "-"} • Target: {s.targetCameraCount} kamera • Area: {s.coveredAreasCount}/10
-                      {" • "}
-                      <span
-                        className={
-                          s.wgOk
-                            ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                            : "text-[var(--text-muted)]"
-                        }
+
+                    <div className="flex items-center gap-1.5">
+                      {canEditTenant && (
+                        <button
+                          type="button"
+                          onClick={() => startEditSppg(s)}
+                          className="px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Pencil className="w-3 h-3" />
+                          <span>Edit</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedSppgId(s.id);
+                          void goToStep(4);
+                        }}
+                        className="px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] cursor-pointer"
                       >
-                        WG: {s.wgOk ? s.wgIp ?? "ONLINE" : "OFFLINE"}
-                      </span>
+                        Provisioning →
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
-                        s.goLiveAt
-                          ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                          : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                      }`}
-                    >
-                      {s.goLiveAt ? "GO-LIVE" : "ONBOARDING"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedSppgId(s.id);
-                        void goToStep(4);
-                      }}
-                      className="px-2 py-1 rounded border border-[var(--border-subtle)] hover:bg-[var(--bg-subtle)] text-[11px] cursor-pointer"
-                    >
-                      Provisioning →
-                    </button>
-                  </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         </div>
