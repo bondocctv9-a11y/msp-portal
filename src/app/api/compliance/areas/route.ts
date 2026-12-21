@@ -34,6 +34,11 @@ export async function GET(req: NextRequest) {
       areaName: area.name,
       hint: area.hint,
       cameraCode: existing?.cameraCode ?? area.defaultCam,
+      localIp: existing?.localIp ?? "",
+      isOnline: existing?.isOnline ?? null,
+      lastCheckedAt: existing?.lastCheckedAt
+        ? existing.lastCheckedAt.toISOString()
+        : null,
       isCovered: existing?.isCovered ?? false,
       notes: existing?.notes ?? "",
     };
@@ -53,8 +58,19 @@ export async function PUT(req: NextRequest) {
   const sppgId = String(body?.sppgId ?? "").trim();
   const areaNumber = Number(body?.areaNumber ?? 0);
   const cameraCode = String(body?.cameraCode ?? "").trim().toUpperCase();
+  const localIp =
+    body?.localIp !== undefined
+      ? String(body.localIp ?? "").trim() || null
+      : undefined;
   const isCovered = Boolean(body?.isCovered);
   const notes = body?.notes ? String(body.notes).trim() : null;
+
+  if (localIp && !/^(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?$/.test(localIp)) {
+    return NextResponse.json(
+      { error: "Format IP kamera tidak valid (contoh: 192.168.1.11 atau 192.168.1.11:554)." },
+      { status: 400 }
+    );
+  }
 
   const ref = CRITICAL_AREAS.find((a) => a.areaNumber === areaNumber);
   if (!sppgId || !ref || !cameraCode) {
@@ -71,12 +87,18 @@ export async function PUT(req: NextRequest) {
 
   const area = await prisma.areaChecklist.upsert({
     where: { sppgId_areaNumber: { sppgId, areaNumber } },
-    update: { cameraCode, isCovered, notes },
+    update: {
+      cameraCode,
+      ...(localIp !== undefined ? { localIp } : {}),
+      isCovered,
+      notes,
+    },
     create: {
       sppgId,
       areaNumber,
       areaName: ref.name,
       cameraCode,
+      localIp: localIp ?? null,
       isCovered,
       notes,
     },
@@ -87,7 +109,7 @@ export async function PUT(req: NextRequest) {
     action: "AREA_CHECKLIST_UPDATED",
     targetType: "AreaChecklist",
     targetId: area.id,
-    metadata: { sppgCode: sppg.code, areaNumber, cameraCode, isCovered },
+    metadata: { sppgCode: sppg.code, areaNumber, cameraCode, localIp, isCovered },
   });
 
   return NextResponse.json({ area });

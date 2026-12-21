@@ -72,7 +72,18 @@ DISK_USED_PCT=$(df -P / | awk 'NR==2 {gsub("%",""); print $5}')
 UPTIME_SEC=$(awk '{print int($1)}' /proc/uptime)
 KERNEL_VER=$(uname -r)
 
-# 5b. Opsional: Probe TCP per kamera dari /etc/sppg-cameras.conf (format: CAM-01=192.168.1.11[:554])
+# 5b. Auto-sync daftar IP kamera dari portal MSP (fail-safe: pakai file lokal bila offline)
+BASE_URL="$(echo "${API_URL}" | sed -E 's|(https?://[^/]+).*|\1|')"
+SYNC_RESP=$(curl -fsS -m 5 -H "X-SPPG-Token: ${API_TOKEN}" "${BASE_URL}/api/provisioning/cameras?sppgId=${SPPG_ID}" 2>/dev/null || true)
+if [[ -n "$SYNC_RESP" ]] && echo "$SYNC_RESP" | jq -e '.ok == true' >/dev/null 2>&1; then
+  {
+    echo "# Auto-synced dari ${BASE_URL} pada $(date -Iseconds)"
+    echo "$SYNC_RESP" | jq -r '.cameras[] | "\(.code)=\(.ip)"'
+  } > "${CAMERAS_FILE}.tmp"
+  mv "${CAMERAS_FILE}.tmp" "$CAMERAS_FILE"
+fi
+
+# 5c. Opsional: Probe TCP per kamera dari /etc/sppg-cameras.conf (format: CAM-01=192.168.1.11[:554])
 # ZERO-VIDEO-ACCESS: hanya TCP handshake singkat tanpa auth/RTSP stream.
 CAMERAS_JSON="[]"
 if [[ -f "$CAMERAS_FILE" ]]; then

@@ -184,7 +184,7 @@ export default async function SppgDetailPage({
               <Camera className="w-4 h-4 text-[var(--accent-primary)]" />
               <span>Status Per Kamera — 10 Area Kritis (TCP Probe)</span>
             </h2>
-            <div className="flex items-center gap-2 text-[11px] font-mono">
+            <div className="flex items-center gap-3 text-[11px] font-mono">
               <span className="text-emerald-600 dark:text-emerald-400">
                 Online: {camOnlineCount}
               </span>
@@ -194,6 +194,14 @@ export default async function SppgDetailPage({
               <span className="text-[var(--text-muted)]">
                 Total: {cameraGrid.length}
               </span>
+              {user.role !== "kppg" && (
+                <Link
+                  href={`/compliance?sppgId=${encodeURIComponent(sppg.id)}&tab=AREAS`}
+                  className="px-2 py-0.5 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] hover:opacity-90 font-sans font-medium text-[var(--accent-primary)]"
+                >
+                  Atur IP Kamera
+                </Link>
+              )}
             </div>
           </div>
 

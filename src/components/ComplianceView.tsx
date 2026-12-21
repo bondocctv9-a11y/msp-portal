@@ -33,6 +33,9 @@ interface AreaRow {
   areaName: string;
   hint: string;
   cameraCode: string;
+  localIp: string;
+  isOnline: boolean | null;
+  lastCheckedAt: string | null;
   isCovered: boolean;
   notes: string;
 }
@@ -41,17 +44,19 @@ export function ComplianceView({
   sppgOptions,
   canEdit,
   initialSelectedSppgId,
+  initialTab = "LOGBOOK",
 }: {
   sppgOptions: SppgSummary[];
   canEdit: boolean;
   initialSelectedSppgId?: string;
+  initialTab?: "LOGBOOK" | "AREAS" | "BAST";
 }) {
   const defaultId =
     sppgOptions.find((s) => s.id === initialSelectedSppgId)?.id ??
     sppgOptions[0]?.id ??
     "";
   const [selectedSppgId, setSelectedSppgId] = useState(defaultId);
-  const [tab, setTab] = useState<"LOGBOOK" | "AREAS" | "BAST">("LOGBOOK");
+  const [tab, setTab] = useState<"LOGBOOK" | "AREAS" | "BAST">(initialTab);
   const [logbooks, setLogbooks] = useState<LogbookRow[]>([]);
   const [areas, setAreas] = useState<AreaRow[]>([]);
   const [frequency, setFrequency] = useState<LogbookRow["frequency"]>("HARIAN");
@@ -128,27 +133,40 @@ export function ComplianceView({
     setMsg("Entri logbook berhasil disimpan.");
   };
 
-  const toggleArea = async (area: AreaRow) => {
+  const saveArea = async (area: AreaRow, overrideCovered?: boolean) => {
     if (!canEdit) return;
-    const nextCovered = !area.isCovered;
+    setMsg("");
+    const nextCovered = overrideCovered !== undefined ? overrideCovered : area.isCovered;
     const res = await fetch("/api/compliance/areas", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         sppgId: selectedSppgId,
         areaNumber: area.areaNumber,
-        cameraCode: area.cameraCode,
+        cameraCode: area.cameraCode.trim().toUpperCase(),
+        localIp: area.localIp.trim(),
         isCovered: nextCovered,
         notes: area.notes,
       }),
     });
-    if (res.ok) {
-      setAreas((prev) =>
-        prev.map((a) =>
-          a.areaNumber === area.areaNumber ? { ...a, isCovered: nextCovered } : a
-        )
-      );
+    const data = await res.json();
+    if (!res.ok) {
+      setMsg(data.error ?? `Gagal menyimpan area ${area.areaNumber}.`);
+      return;
     }
+    setAreas((prev) =>
+      prev.map((a) =>
+        a.areaNumber === area.areaNumber
+          ? {
+              ...a,
+              cameraCode: data.area.cameraCode,
+              localIp: data.area.localIp ?? "",
+              isCovered: nextCovered,
+            }
+          : a
+      )
+    );
+    setMsg(`Area ${area.areaNumber} (${data.area.cameraCode}) disimpan. Mini PC akan sinkron otomatis dalam ~1 menit.`);
   };
 
   const coveredCount = areas.filter((a) => a.isCovered).length;
@@ -311,46 +329,107 @@ export function ComplianceView({
 
       {/* TAB 2: 10 AREA KRITIS */}
       {tab === "AREAS" && (
-        <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-y divide-[var(--border-subtle)]">
-          {areas.map((a) => (
-            <div
-              key={a.areaNumber}
-              className="p-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-            >
-              <div className="space-y-0.5">
-                <div className="font-semibold">
-                  {a.areaNumber}. {a.areaName}{" "}
-                  <span className="ml-1 font-mono text-[11px] text-[var(--text-muted)]">
-                    [{a.cameraCode}]
-                  </span>
-                </div>
-                <div className="text-[11px] text-[var(--text-muted)]">{a.hint}</div>
-              </div>
+        <div className="space-y-3">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/60 p-3 text-[11px] text-[var(--text-secondary)]">
+            Isi <strong>Kode Kamera</strong> &amp; <strong>IP Lokal</strong> (contoh: <span className="font-mono">192.168.1.11</span> atau <span className="font-mono">192.168.1.11:554</span>) lalu klik <strong>Simpan</strong>. Agen <span className="font-mono">sppg-telemetry-agent.sh</span> di Mini PC akan otomatis menarik daftar IP ini setiap 1 menit untuk TCP probe <em>Zero-Video-Access</em>.
+          </div>
 
-              <button
-                type="button"
-                disabled={!canEdit}
-                onClick={() => void toggleArea(a)}
-                className={`px-2.5 py-1 rounded border text-[11px] font-semibold inline-flex items-center gap-1 ${
-                  a.isCovered
-                    ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
-                    : "border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400"
-                } ${canEdit ? "cursor-pointer" : "opacity-75"}`}
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] divide-y divide-[var(--border-subtle)]">
+            {areas.map((a) => (
+              <div
+                key={a.areaNumber}
+                className="p-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
               >
-                {a.isCovered ? (
-                  <>
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    <span>Terpantau</span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="w-3.5 h-3.5" />
-                    <span>Belum</span>
-                  </>
-                )}
-              </button>
-            </div>
-          ))}
+                <div className="space-y-0.5 flex-1 min-w-[200px]">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold">
+                      {a.areaNumber}. {a.areaName}
+                    </span>
+                    {a.isOnline !== null && (
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                          a.isOnline
+                            ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                            : "bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                        }`}
+                      >
+                        {a.isOnline ? "ONLINE" : "OFFLINE"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-[11px] text-[var(--text-muted)]">{a.hint}</div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="text"
+                    disabled={!canEdit}
+                    value={a.cameraCode}
+                    onChange={(e) =>
+                      setAreas((prev) =>
+                        prev.map((row) =>
+                          row.areaNumber === a.areaNumber
+                            ? { ...row, cameraCode: e.target.value.toUpperCase() }
+                            : row
+                        )
+                      )
+                    }
+                    placeholder="CAM-01"
+                    className="w-24 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] disabled:opacity-60"
+                    title="Kode Kamera"
+                  />
+                  <input
+                    type="text"
+                    disabled={!canEdit}
+                    value={a.localIp}
+                    onChange={(e) =>
+                      setAreas((prev) =>
+                        prev.map((row) =>
+                          row.areaNumber === a.areaNumber
+                            ? { ...row, localIp: e.target.value }
+                            : row
+                        )
+                      )
+                    }
+                    placeholder="192.168.1.xx"
+                    className="w-36 px-2 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono text-[11px] disabled:opacity-60"
+                    title="IP Lokal Kamera (opsional untuk TCP probe)"
+                  />
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => void saveArea(a)}
+                      className="px-2.5 py-1 rounded bg-[var(--accent-primary)] hover:bg-[var(--accent-hover)] text-white text-[11px] font-medium cursor-pointer"
+                    >
+                      Simpan
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    disabled={!canEdit}
+                    onClick={() => void saveArea(a, !a.isCovered)}
+                    className={`px-2.5 py-1 rounded border text-[11px] font-semibold inline-flex items-center gap-1 ${
+                      a.isCovered
+                        ? "border-emerald-500/30 bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                        : "border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400"
+                    } ${canEdit ? "cursor-pointer" : "opacity-75"}`}
+                  >
+                    {a.isCovered ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Terpantau</span>
+                      </>
+                    ) : (
+                      <>
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>Belum</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

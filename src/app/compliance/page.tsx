@@ -8,12 +8,12 @@ import { ComplianceView } from "@/components/ComplianceView";
 export default async function CompliancePage({
   searchParams,
 }: {
-  searchParams: Promise<{ sppgId?: string }>;
+  searchParams: Promise<{ sppgId?: string; tab?: string }>;
 }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
 
-  const { sppgId } = await searchParams;
+  const { sppgId, tab } = await searchParams;
 
   const sppgs = await prisma.sppg.findMany({
     where: buildSppgWhereForUser(user),
@@ -26,6 +26,7 @@ export default async function CompliancePage({
       <ComplianceView
         canEdit={user.role !== "kppg"}
         initialSelectedSppgId={sppgId}
+        initialTab={tab === "AREAS" || tab === "BAST" ? tab : "LOGBOOK"}
         sppgOptions={sppgs.map((s) => ({
           id: s.id,
           code: s.code,
