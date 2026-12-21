@@ -187,7 +187,7 @@ export function FleetDashboard({ initialFleet }: { initialFleet: FleetItem[] }) 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-lg font-semibold leading-tight">
-            Monitoring Armada & Telemetri Mini PC
+            Monitoring SPPG & Telemetri Mini PC
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
             Pemantauan real-time status Tailscale, SIPGN, onvif-agent, NVR RTSP, kamera kritis, dan retensi.

@@ -101,7 +101,7 @@ export function AppShell({ user, openAlertsCount, children }: AppShellProps) {
     {
       title: "Operasional",
       items: [
-        { href: "/fleet", label: "Monitoring Armada", icon: Activity },
+        { href: "/fleet", label: "Monitoring SPPG", icon: Activity },
         {
           href: "/alerts",
           label: "Peringatan SLA",
