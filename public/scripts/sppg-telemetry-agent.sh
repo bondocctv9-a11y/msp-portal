@@ -170,3 +170,35 @@ curl -fsS -m 10 -X POST \
   -H "X-SPPG-Token: ${API_TOKEN}" \
   -d "$PAYLOAD" \
   "${API_URL}" >/dev/null
+
+# 8. Auto-update agen aman (cek SHA-256 + bash -n, maks. 1x per 60 menit)
+if [[ "${AUTO_UPDATE_AGENT:-true}" == "true" ]]; then
+  SELF_PATH="/usr/local/bin/sppg-telemetry-agent.sh"
+  STAMP_FILE="/var/lib/sppg-telemetry.last-update-check"
+  NOW_EPOCH=$(date +%s)
+  LAST_EPOCH=0
+  [[ -f "$STAMP_FILE" ]] && LAST_EPOCH=$(cat "$STAMP_FILE" 2>/dev/null || echo 0)
+
+  if [[ "${FORCE_UPDATE:-0}" == "1" ]] || (( NOW_EPOCH - LAST_EPOCH >= 3600 )); then
+    mkdir -p /var/lib 2>/dev/null || true
+    echo "$NOW_EPOCH" > "$STAMP_FILE" 2>/dev/null || true
+    if [[ -w "$SELF_PATH" ]] && command -v sha256sum >/dev/null 2>&1; then
+      REMOTE_SHA=$(curl -fsS -m 5 "${BASE_URL}/api/provisioning/agent?format=meta" 2>/dev/null | jq -r '.sha256 // empty' || true)
+      LOCAL_SHA=$(sha256sum "$SELF_PATH" | awk '{print $1}')
+      if [[ -n "$REMOTE_SHA" && "$REMOTE_SHA" != "$LOCAL_SHA" ]]; then
+        TMP_AGENT="${SELF_PATH}.new"
+        if curl -fsSL -m 15 "${BASE_URL}/api/provisioning/agent" -o "$TMP_AGENT" 2>/dev/null; then
+          NEW_SHA=$(sha256sum "$TMP_AGENT" | awk '{print $1}')
+          if [[ "$NEW_SHA" == "$REMOTE_SHA" ]] && head -n 1 "$TMP_AGENT" | grep -q '^#!/usr/bin/env bash' && bash -n "$TMP_AGENT" 2>/dev/null; then
+            chmod 755 "$TMP_AGENT"
+            mv "$TMP_AGENT" "$SELF_PATH"
+          else
+            rm -f "$TMP_AGENT"
+          fi
+        else
+          rm -f "$TMP_AGENT"
+        fi
+      fi
+    fi
+  fi
+fi
