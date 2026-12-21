@@ -111,26 +111,102 @@ export async function DELETE(req: NextRequest) {
   }
 
   const tenantId = req.nextUrl.searchParams.get("tenantId")?.trim();
+  const force = req.nextUrl.searchParams.get("force") === "true";
+  const confirmCode = req.nextUrl.searchParams.get("confirmCode")?.trim().toUpperCase();
+
   if (!tenantId) {
     return NextResponse.json({ error: "tenantId wajib diisi." }, { status: 400 });
   }
 
   const tenant = await prisma.tenant.findUnique({
     where: { id: tenantId },
-    include: { _count: { select: { sppgs: true, users: true } } },
+    include: {
+      sppgs: { select: { id: true } },
+      _count: { select: { sppgs: true, users: true } },
+    },
   });
 
   if (!tenant) {
     return NextResponse.json({ error: "Tenant tidak ditemukan." }, { status: 404 });
   }
 
-  if (tenant._count.sppgs > 0 || tenant._count.users > 0) {
+  const hasRelations = tenant._count.sppgs > 0 || tenant._count.users > 0;
+
+  if (!force && hasRelations) {
     return NextResponse.json(
       {
         error: `Tenant ${tenant.code} tidak dapat dihapus karena masih memiliki ${tenant._count.sppgs} SPPG dan ${tenant._count.users} user.`,
       },
       { status: 409 }
     );
+  }
+
+  if (force) {
+    if (tenant.status !== "DRAFT" && tenant.status !== "TERMINATE") {
+      return NextResponse.json(
+        {
+          error: `Hapus permanen (cascade) hanya diizinkan untuk status DRAFT atau TERMINATE (status saat ini: ${tenant.status}).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    if (confirmCode !== tenant.code.toUpperCase()) {
+      return NextResponse.json(
+        {
+          error: `Konfirmasi kode tidak cocok. Ketik persis "${tenant.code}" untuk melanjutkan.`,
+        },
+        { status: 400 }
+      );
+    }
+
+    const sppgIds = tenant.sppgs.map((s) => s.id);
+    const result = await prisma.$transaction(async (tx) => {
+      // Kembalikan stok loaner yang masih dipakai tiket milik SPPG tenant ini
+      let loansReturned = 0;
+      if (sppgIds.length > 0) {
+        const activeLoans = await tx.ticketLoan.findMany({
+          where: { returnedAt: null, ticket: { sppgId: { in: sppgIds } } },
+          select: { id: true, poolItemId: true, qty: true },
+        });
+        for (const loan of activeLoans) {
+          await tx.poolItem.update({
+            where: { id: loan.poolItemId },
+            data: { availableQty: { increment: loan.qty } },
+          });
+          loansReturned += loan.qty;
+        }
+      }
+
+      // Hapus user client (admin_sppg) & sesi mereka; jangan sentuh user MSP
+      const deletedUsers = await tx.user.deleteMany({
+        where: { tenantId: tenant.id, role: "admin_sppg" },
+      });
+
+      // Hapus tenant (SPPG + snapshot/alert/tiket/logbook/areaChecklist ikut cascade)
+      await tx.tenant.delete({ where: { id: tenant.id } });
+
+      return {
+        sppgDeleted: tenant._count.sppgs,
+        usersDeleted: deletedUsers.count,
+        loansReturned,
+      };
+    });
+
+    await recordAuditLog({
+      userId: user.id,
+      action: "TENANT_FORCE_DELETED",
+      targetType: "Tenant",
+      targetId: tenantId,
+      metadata: {
+        code: tenant.code,
+        name: tenant.name,
+        status: tenant.status,
+        ...result,
+      },
+    });
+
+    return NextResponse.json({ ok: true, deleted: result });
   }
 
   await prisma.tenant.delete({ where: { id: tenantId } });

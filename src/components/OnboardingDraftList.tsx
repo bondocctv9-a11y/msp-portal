@@ -48,18 +48,35 @@ export function OnboardingDraftList({
   };
 
   const deleteDraft = async (d: OnboardingDraftRow) => {
-    if (!window.confirm(`Hapus draft onboarding ${d.code} (${d.name})?`)) return;
+    const hasData = d.sppgCount > 0 || d.userCount > 0;
+    let url = `/api/onboarding/draft?tenantId=${encodeURIComponent(d.id)}`;
+
+    if (hasData) {
+      const typed = window.prompt(
+        `HAPUS PERMANEN (CASCADE) DRAFT ${d.code} (${d.name})\n` +
+          `Ini akan menghapus ${d.sppgCount} SPPG dan ${d.userCount} akun terkait.\n\n` +
+          `Ketik persis "${d.code}" untuk konfirmasi:`
+      );
+      if (typed === null) return;
+      url = `/api/admin/tenants?tenantId=${encodeURIComponent(d.id)}&force=true&confirmCode=${encodeURIComponent(typed.trim())}`;
+    } else if (!window.confirm(`Hapus draft onboarding ${d.code} (${d.name})?`)) {
+      return;
+    }
+
     setNotice(null);
-    const res = await fetch(`/api/onboarding/draft?tenantId=${encodeURIComponent(d.id)}`, {
-      method: "DELETE",
-    });
+    const res = await fetch(url, { method: "DELETE" });
     const data = await res.json();
     if (!res.ok) {
       setNotice({ type: "error", text: data.error ?? "Gagal menghapus draft." });
       return;
     }
     setDrafts((prev) => prev.filter((row) => row.id !== d.id));
-    setNotice({ type: "success", text: `Draft ${d.code} berhasil dihapus.` });
+    setNotice({
+      type: "success",
+      text: hasData
+        ? `Draft ${d.code} dan seluruh data terkait berhasil dihapus permanen.`
+        : `Draft ${d.code} berhasil dihapus.`,
+    });
   };
 
   return (
@@ -156,14 +173,13 @@ export function OnboardingDraftList({
                         {isSuperadmin && (
                           <button
                             type="button"
-                            disabled={d.sppgCount > 0 || d.userCount > 0}
                             onClick={() => void deleteDraft(d)}
                             title={
                               d.sppgCount > 0 || d.userCount > 0
-                                ? "Tidak dapat dihapus selama masih memiliki SPPG/user"
+                                ? "Hapus permanen (cascade) — wajib ketik kode Tenant"
                                 : "Hapus draft"
                             }
-                            className="px-2 py-1 rounded border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                            className="px-2 py-1 rounded border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] cursor-pointer"
                           >
                             <Trash2 className="w-3 h-3" />
                           </button>

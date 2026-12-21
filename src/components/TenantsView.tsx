@@ -65,18 +65,42 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
   }, [tenants]);
 
   const handleDelete = async (t: TenantListRow) => {
-    if (!window.confirm(`Hapus tenant ${t.code} (${t.name}) secara permanen?`)) return;
+    const hasData = t.sppgTotal > 0 || t.totalUserCount > 0;
+    let url = `/api/admin/tenants?tenantId=${encodeURIComponent(t.id)}`;
+
+    if (hasData) {
+      if (t.status !== "TERMINATE") {
+        setNotice({
+          type: "error",
+          text: `Ubah status ${t.code} menjadi TERMINATE terlebih dahulu sebelum hapus permanen.`,
+        });
+        return;
+      }
+      const typed = window.prompt(
+        `HAPUS PERMANEN (CASCADE) ${t.code} (${t.name})\n` +
+          `Ini akan menghapus ${t.sppgTotal} SPPG, ${t.clientUserCount} akun client, serta seluruh telemetri/tiket/logbook terkait.\n\n` +
+          `Ketik persis "${t.code}" untuk konfirmasi:`
+      );
+      if (typed === null) return;
+      url += `&force=true&confirmCode=${encodeURIComponent(typed.trim())}`;
+    } else if (!window.confirm(`Hapus tenant ${t.code} (${t.name}) secara permanen?`)) {
+      return;
+    }
+
     setNotice(null);
-    const res = await fetch(`/api/admin/tenants?tenantId=${encodeURIComponent(t.id)}`, {
-      method: "DELETE",
-    });
+    const res = await fetch(url, { method: "DELETE" });
     const data = await res.json();
     if (!res.ok) {
       setNotice({ type: "error", text: data.error ?? "Gagal menghapus tenant." });
       return;
     }
     setTenants((prev) => prev.filter((row) => row.id !== t.id));
-    setNotice({ type: "success", text: `Tenant ${t.code} berhasil dihapus.` });
+    setNotice({
+      type: "success",
+      text: hasData
+        ? `Tenant ${t.code} dan seluruh data terkait berhasil dihapus permanen.`
+        : `Tenant ${t.code} berhasil dihapus.`,
+    });
   };
 
   return (
@@ -229,12 +253,17 @@ export function TenantsView({ initialTenants }: { initialTenants: TenantListRow[
                         </Link>
                         <button
                           type="button"
-                          disabled={t.sppgTotal > 0 || t.totalUserCount > 0}
+                          disabled={
+                            t.status !== "TERMINATE" &&
+                            (t.sppgTotal > 0 || t.totalUserCount > 0)
+                          }
                           onClick={() => void handleDelete(t)}
                           title={
-                            t.sppgTotal > 0 || t.totalUserCount > 0
-                              ? "Tidak dapat dihapus selama masih ada SPPG atau user terkait"
-                              : "Hapus tenant"
+                            t.status === "TERMINATE"
+                              ? "Hapus permanen (cascade) — wajib ketik kode Tenant"
+                              : t.sppgTotal > 0 || t.totalUserCount > 0
+                                ? "Ubah status ke TERMINATE untuk hapus permanen"
+                                : "Hapus tenant"
                           }
                           className="px-2 py-1 rounded border border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10 text-[11px] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
                         >
