@@ -120,32 +120,47 @@ export async function POST(req: NextRequest) {
     });
 
     const now = new Date();
+    const intervalMin = Math.max(1, Number(process.env.SNAPSHOT_INTERVAL_MINUTES ?? 5));
+    const statusChanged = evaluation.healthStatus !== sppg.healthStatus;
 
-    await prisma.$transaction([
-      prisma.sppg.update({
-        where: { id: sppg.id },
-        data: {
-          healthStatus: evaluation.healthStatus,
-          lastSeenAt: now,
-          tailscaleOk,
-          tailscaleIp,
-          wgOk,
-          wgIp,
-          sipgnReachable,
-          rttMs,
-          onvifAgentOk,
-          nvrReachable,
-          diskUsedPct,
-          uptimeSec,
-          kernelVersion,
-          cameraActiveCount,
-          nvrRetentionDays,
-          speedDownMbps,
-          speedUpMbps,
-          ...(speedtestRun ? { speedtestRequestedAt: null } : {}),
-        },
-      }),
-      prisma.telemetrySnapshot.create({
+    let shouldSaveSnapshot = statusChanged || speedtestRun;
+    if (!shouldSaveSnapshot) {
+      const latestSnapshot = await prisma.telemetrySnapshot.findFirst({
+        where: { sppgId: sppg.id },
+        orderBy: { recordedAt: "desc" },
+        select: { recordedAt: true },
+      });
+      if (!latestSnapshot || now.getTime() - latestSnapshot.recordedAt.getTime() >= intervalMin * 60_000) {
+        shouldSaveSnapshot = true;
+      }
+    }
+
+    await prisma.sppg.update({
+      where: { id: sppg.id },
+      data: {
+        healthStatus: evaluation.healthStatus,
+        lastSeenAt: now,
+        tailscaleOk,
+        tailscaleIp,
+        wgOk,
+        wgIp,
+        sipgnReachable,
+        rttMs,
+        onvifAgentOk,
+        nvrReachable,
+        diskUsedPct,
+        uptimeSec,
+        kernelVersion,
+        cameraActiveCount,
+        nvrRetentionDays,
+        speedDownMbps,
+        speedUpMbps,
+        ...(speedtestRun ? { speedtestRequestedAt: null } : {}),
+      },
+    });
+
+    if (shouldSaveSnapshot) {
+      await prisma.telemetrySnapshot.create({
         data: {
           sppgId: sppg.id,
           recordedAt: now,
@@ -163,8 +178,8 @@ export async function POST(req: NextRequest) {
           speedUpMbps,
           rawPayload: body,
         },
-      }),
-    ]);
+      });
+    }
 
     await syncFleetAlerts(sppg.id, evaluation.issues);
 
@@ -219,6 +234,7 @@ export async function POST(req: NextRequest) {
       healthStatus: evaluation.healthStatus,
       openIssues: evaluation.issues.length,
       camerasUpdated: parsedCameras.length,
+      snapshotSaved: shouldSaveSnapshot,
       runSpeedtest: speedtestRun ? false : Boolean(sppg.speedtestRequestedAt),
     });
   } catch (error) {
