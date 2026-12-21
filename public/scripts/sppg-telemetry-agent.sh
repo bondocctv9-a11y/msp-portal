@@ -164,12 +164,45 @@ PAYLOAD=$(jq -n \
     )
   }')
 
-# 7. Kirim heartbeat ke Dashboard MSP / Yayasan
-curl -fsS -m 10 -X POST \
+# 7. Kirim heartbeat ke Dashboard MSP / Yayasan dan cek instruksi on-demand speedtest
+TEL_RESP=$(curl -fsS -m 10 -X POST \
   -H "Content-Type: application/json" \
   -H "X-SPPG-Token: ${API_TOKEN}" \
   -d "$PAYLOAD" \
-  "${API_URL}" >/dev/null
+  "${API_URL}" 2>/dev/null || true)
+
+# 7b. On-demand speedtest (hanya jalan bila admin/teknisi klik "Uji Speedtest" di portal)
+if [[ -n "$TEL_RESP" ]] && echo "$TEL_RESP" | jq -e '.runSpeedtest == true' >/dev/null 2>&1; then
+  if ! command -v speedtest-cli >/dev/null 2>&1; then
+    DEBIAN_FRONTEND=noninteractive apt-get update -y -qq >/dev/null 2>&1 || true
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq speedtest-cli >/dev/null 2>&1 || true
+  fi
+  if command -v speedtest-cli >/dev/null 2>&1; then
+    ST_JSON=$(speedtest-cli --json --timeout 20 2>/dev/null || true)
+    if [[ -n "$ST_JSON" ]]; then
+      NEW_DOWN=$(echo "$ST_JSON" | jq -r '((.download // 0) / 1000000 * 10 | round) / 10')
+      NEW_UP=$(echo "$ST_JSON" | jq -r '((.upload // 0) / 1000000 * 10 | round) / 10')
+      if [[ -n "$NEW_DOWN" && -n "$NEW_UP" ]]; then
+        cat >"$METRICS_FILE" <<EOF
+CAMERA_ACTIVE_COUNT="${CAMERA_ACTIVE_COUNT}"
+NVR_RETENTION_DAYS="${NVR_RETENTION_DAYS}"
+SPEED_DOWN_MBPS="${NEW_DOWN}"
+SPEED_UP_MBPS="${NEW_UP}"
+EOF
+        chmod 600 "$METRICS_FILE"
+        ST_PAYLOAD=$(echo "$PAYLOAD" | jq \
+          --argjson d "$NEW_DOWN" \
+          --argjson u "$NEW_UP" \
+          '.telemetry.speedDownMbps = $d | .telemetry.speedUpMbps = $u | .telemetry.speedtestRun = true')
+        curl -fsS -m 10 -X POST \
+          -H "Content-Type: application/json" \
+          -H "X-SPPG-Token: ${API_TOKEN}" \
+          -d "$ST_PAYLOAD" \
+          "${API_URL}" >/dev/null 2>&1 || true
+      fi
+    fi
+  fi
+fi
 
 # 8. Auto-update agen aman (cek SHA-256 + bash -n, maks. 1x per 60 menit)
 if [[ "${AUTO_UPDATE_AGENT:-true}" == "true" ]]; then

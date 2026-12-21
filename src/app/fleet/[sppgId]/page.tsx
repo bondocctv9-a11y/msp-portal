@@ -16,6 +16,7 @@ import { getEffectiveHealthStatus } from "@/lib/telemetry";
 import { CRITICAL_AREAS } from "@/lib/juknis";
 import { AppShell } from "@/components/AppShell";
 import { TelemetryCharts } from "@/components/TelemetryCharts";
+import { SpeedtestButton } from "@/components/SpeedtestButton";
 
 export default async function SppgDetailPage({
   params,
@@ -253,21 +254,32 @@ export default async function SppgDetailPage({
               Kepatuhan Teknis (Kepka BGN 63573/2026)
             </h2>
             <div className="divide-y divide-[var(--border-subtle)] text-xs">
-              {complianceChecks.map((c) => (
-                <div key={c.label} className="py-2 flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    {c.ok ? (
-                      <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-                    ) : (
-                      <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
-                    )}
-                    <span>{c.label}</span>
+              {complianceChecks.map((c) => {
+                const isInternetRow = c.label.startsWith("Internet Dedicated");
+                return (
+                  <div key={c.label} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      {c.ok ? (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
+                      ) : (
+                        <XCircle className="w-4 h-4 text-rose-500 shrink-0" />
+                      )}
+                      <span>{c.label}</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] text-[var(--text-muted)]">
+                        {c.detail}
+                      </span>
+                      {isInternetRow && canAccessPools(user.role) && (
+                        <SpeedtestButton
+                          sppgId={sppg.id}
+                          initialPending={Boolean(sppg.speedtestRequestedAt)}
+                        />
+                      )}
+                    </div>
                   </div>
-                  <span className="font-mono text-[11px] text-[var(--text-muted)]">
-                    {c.detail}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 

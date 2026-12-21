@@ -82,6 +82,7 @@ export async function POST(req: NextRequest) {
       typeof tel.speedDownMbps === "number" ? tel.speedDownMbps : sppg.speedDownMbps;
     const speedUpMbps =
       typeof tel.speedUpMbps === "number" ? tel.speedUpMbps : sppg.speedUpMbps;
+    const speedtestRun = Boolean(tel.speedtestRun);
 
     const existingAreasForAlert =
       parsedCameras.length > 0
@@ -141,6 +142,7 @@ export async function POST(req: NextRequest) {
           nvrRetentionDays,
           speedDownMbps,
           speedUpMbps,
+          ...(speedtestRun ? { speedtestRequestedAt: null } : {}),
         },
       }),
       prisma.telemetrySnapshot.create({
@@ -217,6 +219,7 @@ export async function POST(req: NextRequest) {
       healthStatus: evaluation.healthStatus,
       openIssues: evaluation.issues.length,
       camerasUpdated: parsedCameras.length,
+      runSpeedtest: speedtestRun ? false : Boolean(sppg.speedtestRequestedAt),
     });
   } catch (error) {
     console.error("Telemetry ingestion error:", error);
