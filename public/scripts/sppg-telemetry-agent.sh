@@ -67,8 +67,32 @@ if [[ -n "${NVR_IP:-}" ]]; then
   fi
 fi
 
-# 5. Cek penggunaan disk Mini PC & uptime
+# 4b. Opsional: latency ping ke IP NVR lokal (membedakan kabel LAN vs port RTSP hang)
+NVR_RTT_MS=""
+if [[ -n "${NVR_IP:-}" ]]; then
+  NVR_PING=$(ping -c 2 -W 1 "${NVR_IP}" 2>/dev/null || true)
+  if echo "$NVR_PING" | grep -q " 0% packet loss"; then
+    NVR_RTT_MS=$(echo "$NVR_PING" | awk -F'/' 'END {print ($5 != "" ? $5 : "")}')
+  fi
+fi
+
+# 5. Cek penggunaan disk, RAM, CPU load, suhu CPU, NTP sync & uptime Mini PC
 DISK_USED_PCT=$(df -P / | awk 'NR==2 {gsub("%",""); print $5}')
+RAM_USED_PCT=$(awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END {if (t>0) print int((t-a)*100/t)}' /proc/meminfo 2>/dev/null || echo "")
+CPU_LOAD_1M=$(awk '{print $1}' /proc/loadavg 2>/dev/null || echo "")
+CPU_TEMP_C=""
+if [[ -r /sys/class/thermal/thermal_zone0/temp ]]; then
+  RAW_TEMP=$(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo "")
+  if [[ "$RAW_TEMP" =~ ^[0-9]+$ ]]; then
+    CPU_TEMP_C=$(awk -v t="$RAW_TEMP" 'BEGIN {printf "%.1f", t/1000}')
+  fi
+fi
+NTP_SYNCED=""
+if command -v timedatectl >/dev/null 2>&1; then
+  NTP_VAL=$(timedatectl show -p NTPSynchronized --value 2>/dev/null || echo "")
+  [[ "$NTP_VAL" == "yes" ]] && NTP_SYNCED="true"
+  [[ "$NTP_VAL" == "no" ]] && NTP_SYNCED="false"
+fi
 UPTIME_SEC=$(awk '{print int($1)}' /proc/uptime)
 KERNEL_VER=$(uname -r)
 
@@ -126,6 +150,11 @@ PAYLOAD=$(jq -n \
   --argjson onvifAgentOk "${ONVIF_AGENT_OK}" \
   --argjson nvrReachable "${NVR_REACHABLE}" \
   --argjson diskUsedPct "${DISK_USED_PCT:-0}" \
+  --arg ramUsedPct "${RAM_USED_PCT}" \
+  --arg cpuLoad1m "${CPU_LOAD_1M}" \
+  --arg cpuTempC "${CPU_TEMP_C}" \
+  --arg ntpSynced "${NTP_SYNCED}" \
+  --arg nvrRttMs "${NVR_RTT_MS}" \
   --argjson uptimeSec "${UPTIME_SEC:-0}" \
   --arg kernel "${KERNEL_VER}" \
   --arg timestamp "$(date -Iseconds)" \
@@ -160,6 +189,11 @@ PAYLOAD=$(jq -n \
       + (if optNum($retDays) != null then { nvrRetentionDays: optNum($retDays) } else {} end)
       + (if optNum($spDown) != null then { speedDownMbps: optNum($spDown) } else {} end)
       + (if optNum($spUp) != null then { speedUpMbps: optNum($spUp) } else {} end)
+      + (if optNum($ramUsedPct) != null then { ramUsedPct: optNum($ramUsedPct) } else {} end)
+      + (if optNum($cpuLoad1m) != null then { cpuLoad1m: optNum($cpuLoad1m) } else {} end)
+      + (if optNum($cpuTempC) != null then { cpuTempC: optNum($cpuTempC) } else {} end)
+      + (if $ntpSynced == "true" then { ntpSynced: true } elif $ntpSynced == "false" then { ntpSynced: false } else {} end)
+      + (if optNum($nvrRttMs) != null then { nvrRttMs: optNum($nvrRttMs) } else {} end)
       + (if ($cameras | length) > 0 then { cameras: $cameras } else {} end)
     )
   }')

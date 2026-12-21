@@ -56,6 +56,16 @@ export async function POST(req: NextRequest) {
     const nvrReachable = Boolean(tel.nvrReachable);
     const diskUsedPct =
       tel.diskUsedPct !== undefined ? Number(tel.diskUsedPct) : null;
+    const ramUsedPct =
+      typeof tel.ramUsedPct === "number" ? Math.round(tel.ramUsedPct) : sppg.ramUsedPct;
+    const cpuLoad1m =
+      typeof tel.cpuLoad1m === "number" ? tel.cpuLoad1m : sppg.cpuLoad1m;
+    const cpuTempC =
+      typeof tel.cpuTempC === "number" ? tel.cpuTempC : sppg.cpuTempC;
+    const ntpSynced =
+      typeof tel.ntpSynced === "boolean" ? tel.ntpSynced : sppg.ntpSynced;
+    const nvrRttMs =
+      typeof tel.nvrRttMs === "number" ? tel.nvrRttMs : sppg.nvrRttMs;
     const uptimeSec = tel.uptimeSec !== undefined ? Number(tel.uptimeSec) : null;
     const kernelVersion = tel.kernel ? String(tel.kernel) : null;
 
@@ -149,6 +159,11 @@ export async function POST(req: NextRequest) {
         onvifAgentOk,
         nvrReachable,
         diskUsedPct,
+        ramUsedPct,
+        cpuLoad1m,
+        cpuTempC,
+        ntpSynced,
+        nvrRttMs,
         uptimeSec,
         kernelVersion,
         cameraActiveCount,
@@ -171,6 +186,11 @@ export async function POST(req: NextRequest) {
           onvifAgentOk,
           nvrReachable,
           diskUsedPct,
+          ramUsedPct,
+          cpuLoad1m,
+          cpuTempC,
+          ntpSynced,
+          nvrRttMs,
           uptimeSec,
           cameraActiveCount,
           nvrRetentionDays,

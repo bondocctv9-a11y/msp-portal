@@ -183,8 +183,13 @@ model Sppg {
   rttMs             Float?
   onvifAgentOk      Boolean      @default(false)
   nvrReachable      Boolean      @default(false)
-  diskUsedPct       Int?
-  uptimeSec         Int?
+  diskUsedPct          Int?
+  ramUsedPct           Int?
+  cpuLoad1m            Float?
+  cpuTempC             Float?
+  ntpSynced            Boolean?
+  nvrRttMs             Float?
+  uptimeSec            Int?
   kernelVersion     String?
   cameraActiveCount Int?
   nvrRetentionDays  Int?
@@ -216,8 +221,13 @@ model TelemetrySnapshot {
   rttMs             Float?
   onvifAgentOk      Boolean
   nvrReachable      Boolean
-  diskUsedPct       Int?
-  uptimeSec         Int?
+  diskUsedPct          Int?
+  ramUsedPct           Int?
+  cpuLoad1m            Float?
+  cpuTempC             Float?
+  ntpSynced            Boolean?
+  nvrRttMs             Float?
+  uptimeSec            Int?
   cameraActiveCount Int?
   nvrRetentionDays  Int?
   speedDownMbps     Float?

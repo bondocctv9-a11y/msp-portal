@@ -90,7 +90,19 @@ export default async function SppgDetailPage({
     {
       label: "NVR/DVR RTSP Port 554",
       ok: sppg.nvrReachable,
-      detail: sppg.nvrLocalIp ? `IP ${sppg.nvrLocalIp}` : "IP lokal belum diisi",
+      detail: sppg.nvrLocalIp
+        ? `IP ${sppg.nvrLocalIp}${sppg.nvrRttMs !== null ? ` (${sppg.nvrRttMs.toFixed(1)} ms)` : ""}`
+        : "IP lokal belum diisi",
+    },
+    {
+      label: "Sinkronisasi Tanggal & Jam Mini PC (NTP)",
+      ok: sppg.ntpSynced === true,
+      detail:
+        sppg.ntpSynced === true
+          ? "Tersinkron otomatis"
+          : sppg.ntpSynced === false
+            ? "Belum tersinkron"
+            : "Belum dilaporkan",
     },
     {
       label: `Kamera Area Kritis (Min. ${sppg.targetCameraCount} unit)`,
@@ -161,6 +173,56 @@ export default async function SppgDetailPage({
                 <span>Provisioning</span>
               </Link>
             )}
+          </div>
+        </div>
+
+        {/* Kesehatan Hardware Mini PC & NVR Lokal */}
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs">
+            <div className="text-[10px] text-[var(--text-muted)]">CPU Load (1m)</div>
+            <div className="text-lg font-bold font-mono mt-0.5">
+              {sppg.cpuLoad1m !== null ? sppg.cpuLoad1m.toFixed(2) : "-"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs">
+            <div className="text-[10px] text-[var(--text-muted)]">RAM Mini PC</div>
+            <div
+              className={`text-lg font-bold font-mono mt-0.5 ${
+                (sppg.ramUsedPct ?? 0) >= 85 ? "text-rose-500" : ""
+              }`}
+            >
+              {sppg.ramUsedPct !== null ? `${sppg.ramUsedPct}%` : "-"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs">
+            <div className="text-[10px] text-[var(--text-muted)]">Suhu CPU</div>
+            <div
+              className={`text-lg font-bold font-mono mt-0.5 ${
+                (sppg.cpuTempC ?? 0) >= 80
+                  ? "text-rose-500"
+                  : (sppg.cpuTempC ?? 0) >= 70
+                    ? "text-amber-500"
+                    : ""
+              }`}
+            >
+              {sppg.cpuTempC !== null ? `${sppg.cpuTempC.toFixed(1)}°C` : "-"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs">
+            <div className="text-[10px] text-[var(--text-muted)]">Disk Mini PC</div>
+            <div
+              className={`text-lg font-bold font-mono mt-0.5 ${
+                (sppg.diskUsedPct ?? 0) >= 85 ? "text-rose-500" : ""
+              }`}
+            >
+              {sppg.diskUsedPct !== null ? `${sppg.diskUsedPct}%` : "-"}
+            </div>
+          </div>
+          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 text-xs">
+            <div className="text-[10px] text-[var(--text-muted)]">Latency NVR Lokal</div>
+            <div className="text-lg font-bold font-mono mt-0.5">
+              {sppg.nvrRttMs !== null ? `${sppg.nvrRttMs.toFixed(1)} ms` : "-"}
+            </div>
           </div>
         </div>
 
