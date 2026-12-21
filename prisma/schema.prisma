@@ -138,6 +138,7 @@ model User {
   assignedTickets Ticket[] @relation("TicketAssignee")
   createdTickets  Ticket[] @relation("TicketCreator")
   logbooks        LogbookEntry[]
+  wgPeers         TechnicianWgPeer[]
 }
 
 model Session {
@@ -362,4 +363,18 @@ model AreaChecklist {
   sppg Sppg @relation(fields: [sppgId], references: [id], onDelete: Cascade)
 
   @@unique([sppgId, areaNumber])
+}
+
+model TechnicianWgPeer {
+  id          String   @id @default(cuid())
+  userId      String
+  label       String
+  wgIp        String   @unique
+  wgPublicKey String   @unique
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
