@@ -22,7 +22,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "sppgId wajib diisi." }, { status: 400 });
   }
   if (wgIp && !IPV4_RE.test(wgIp)) {
-    return NextResponse.json({ error: "Format IP WireGuard tidak valid (contoh: 10.200.0.11)." }, { status: 400 });
+    return NextResponse.json({ error: "Format IP WireGuard tidak valid (contoh: 10.250.0.11)." }, { status: 400 });
   }
   if (wgIp && wgIp.startsWith("10.128.")) {
     return NextResponse.json(

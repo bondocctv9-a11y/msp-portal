@@ -47,14 +47,14 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  // Alokasi IP khusus perangkat teknisi: 10.200.0.201 - 10.200.0.250
+  // Alokasi IP khusus perangkat teknisi: 10.250.0.201 - 10.250.0.250
   const usedRows = await prisma.technicianWgPeer.findMany({
     select: { wgIp: true },
   });
   const usedSet = new Set(usedRows.map((r) => r.wgIp));
   let assignedIp: string | null = null;
   for (let host = 201; host <= 250; host += 1) {
-    const candidate = `10.200.0.${host}`;
+    const candidate = `10.250.0.${host}`;
     if (!usedSet.has(candidate)) {
       assignedIp = candidate;
       break;
@@ -62,7 +62,7 @@ export async function POST(req: NextRequest) {
   }
   if (!assignedIp) {
     return NextResponse.json(
-      { error: "Kuota IP perangkat teknisi (10.200.0.201–250) sudah penuh." },
+      { error: "Kuota IP perangkat teknisi (10.250.0.201–250) sudah penuh." },
       { status: 409 }
     );
   }
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
   const { privateKey, publicKey } = generateWireGuardKeyPair();
   const wgServerPub = process.env.WG_SERVER_PUBLIC_KEY?.trim() || "<WG_SERVER_PUBLIC_KEY>";
   const wgEndpoint = process.env.WG_SERVER_ENDPOINT?.trim() || "wg.fastkho.online:51820";
-  const wgSubnet = process.env.WG_SUBNET_CIDR?.trim() || "10.200.0.0/24";
+  const wgSubnet = process.env.WG_SUBNET_CIDR?.trim() || "10.250.0.0/24";
 
   const peer = await prisma.technicianWgPeer.create({
     data: {

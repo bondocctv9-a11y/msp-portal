@@ -45,7 +45,7 @@ export default async function ProvisioningPage({
 
   const wgServerEndpoint = process.env.WG_SERVER_ENDPOINT ?? "vpn-msp.domainkamu.id:51820";
   const wgServerPublicKey = process.env.WG_SERVER_PUBLIC_KEY ?? "<SERVER_WG_PUBLIC_KEY>";
-  const wgSubnetCidr = process.env.WG_SUBNET_CIDR ?? "10.200.0.0/24";
+  const wgSubnetCidr = process.env.WG_SUBNET_CIDR ?? "10.250.0.0/24";
 
   return (
     <AppShell user={user}>

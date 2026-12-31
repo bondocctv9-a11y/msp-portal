@@ -60,7 +60,7 @@ export default async function RemoteAccessPage() {
         initialPeers={initialPeers}
         currentUserRole={user.role}
         wgEndpoint={process.env.WG_SERVER_ENDPOINT?.trim() || "wg.fastkho.online:51820"}
-        wgSubnet={process.env.WG_SUBNET_CIDR?.trim() || "10.200.0.0/24"}
+        wgSubnet={process.env.WG_SUBNET_CIDR?.trim() || "10.250.0.0/24"}
       />
     </AppShell>
   );

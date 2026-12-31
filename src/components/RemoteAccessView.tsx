@@ -487,7 +487,7 @@ export function RemoteAccessView({
               </h2>
               <p className="text-xs text-[var(--text-muted)] mt-0.5">
                 Sistem akan mengalokasikan IP di rentang{" "}
-                <span className="font-mono">10.200.0.201–250</span>. Private key hanya dibuat di
+                <span className="font-mono">10.250.0.201–250</span>. Private key hanya dibuat di
                 memori dan <strong>tidak pernah disimpan di database</strong>.
               </p>
             </div>

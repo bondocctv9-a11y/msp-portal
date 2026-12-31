@@ -5,7 +5,7 @@ import { recordAuditLog } from "@/lib/auth";
 
 /**
  * Auto-register WireGuard peer dari bootstrap-minipc.sh (autentikasi X-SPPG-Token).
- * Mengalokasikan IP otomatis di subnet 10.200.0.x (tidak pernah 10.128.*.* milik Tailscale BGN).
+ * Mengalokasikan IP otomatis di subnet 10.250.0.x (tidak pernah 10.128.*.* milik Tailscale BGN).
  */
 export async function POST(req: NextRequest) {
   try {
@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
       });
       const usedSet = new Set(usedRows.map((r) => r.wgIp));
       for (let host = 10; host <= 250; host += 1) {
-        const candidate = `10.200.0.${host}`;
+        const candidate = `10.250.0.${host}`;
         if (!usedSet.has(candidate)) {
           assignedIp = candidate;
           break;
@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
       }
       if (!assignedIp) {
         return NextResponse.json(
-          { error: "Subnet WireGuard 10.200.0.0/24 sudah penuh." },
+          { error: "Subnet WireGuard 10.250.0.0/24 sudah penuh." },
           { status: 409 }
         );
       }
@@ -77,7 +77,7 @@ export async function POST(req: NextRequest) {
       wgIp: assignedIp,
       wgServerPub: process.env.WG_SERVER_PUBLIC_KEY?.trim() ?? "",
       wgEndpoint: process.env.WG_SERVER_ENDPOINT?.trim() ?? "wg.fastkho.online:51820",
-      wgSubnet: process.env.WG_SUBNET_CIDR?.trim() ?? "10.200.0.0/24",
+      wgSubnet: process.env.WG_SUBNET_CIDR?.trim() ?? "10.250.0.0/24",
     });
   } catch (err) {
     console.error("wg-register error:", err);

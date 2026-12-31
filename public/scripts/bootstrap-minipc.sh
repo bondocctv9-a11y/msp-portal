@@ -34,7 +34,7 @@ NO_WG=false
 WG_IP=""
 WG_SERVER_PUB=""
 WG_ENDPOINT=""
-WG_SUBNET="10.200.0.0/24"
+WG_SUBNET="10.250.0.0/24"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in

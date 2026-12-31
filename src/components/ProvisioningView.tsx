@@ -98,7 +98,7 @@ export function ProvisioningView({
   const selected = sppgs.find((s) => s.id === selectedId) ?? null;
 
   const [wgEnabled, setWgEnabled] = useState(initialSppgs[0]?.wgEnabled ?? false);
-  const [wgIp, setWgIp] = useState(initialSppgs[0]?.wgIp ?? "10.200.0.11");
+  const [wgIp, setWgIp] = useState(initialSppgs[0]?.wgIp ?? "10.250.0.11");
   const [wgPublicKey, setWgPublicKey] = useState(initialSppgs[0]?.wgPublicKey ?? "");
 
   useEffect(() => {
@@ -108,7 +108,7 @@ export function ProvisioningView({
   useEffect(() => {
     if (!selected) return;
     setWgEnabled(selected.wgEnabled);
-    setWgIp(selected.wgIp ?? "10.200.0.11");
+    setWgIp(selected.wgIp ?? "10.250.0.11");
     setWgPublicKey(selected.wgPublicKey ?? "");
   }, [selectedId, selected?.wgEnabled, selected?.wgIp, selected?.wgPublicKey]);
 
@@ -244,7 +244,7 @@ sudo chmod 600 /etc/wireguard/wg0.key
 
 sudo tee /etc/wireguard/wg0.conf >/dev/null <<EOF
 [Interface]
-Address = ${wgIp.trim() || "10.200.0.11"}/32
+Address = ${wgIp.trim() || "10.250.0.11"}/32
 PrivateKey = $(sudo cat /etc/wireguard/wg0.key)
 
 [Peer]
@@ -264,7 +264,7 @@ echo "Salin Public Key ini ke portal:" && sudo cat /etc/wireguard/wg0.pub`
 [Peer]
 # ${selected.code} - ${selected.name}
 PublicKey = ${wgPublicKey.trim() || "<PUBLIC_KEY_DARI_MINI_PC>"}
-AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
+AllowedIPs = ${wgIp.trim() || "10.250.0.11"}/32`
     : "";
 
   const hasActiveToken = Boolean(
@@ -583,7 +583,7 @@ echo "[OK] Selesai! Pastikan Trash juga dikosongkan bila diunduh lewat browser."
                   type="text"
                   value={wgIp}
                   onChange={(e) => setWgIp(e.target.value)}
-                  placeholder="IP wg0 (mis. 10.200.0.11)"
+                  placeholder="IP wg0 (mis. 10.250.0.11)"
                   className="px-2.5 py-1.5 text-xs rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] font-mono"
                 />
                 <input
