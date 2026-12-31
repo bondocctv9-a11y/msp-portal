@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   Copy,
+  Download,
   KeyRound,
   RefreshCw,
   Shield,
@@ -266,8 +267,12 @@ PublicKey = ${wgPublicKey.trim() || "<PUBLIC_KEY_DARI_MINI_PC>"}
 AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
     : "";
 
-  const activeToken =
+  const hasActiveToken = Boolean(
     selected && tokenForSppgId === selected.id && rawToken
+  );
+
+  const activeToken =
+    selected && hasActiveToken && rawToken
       ? rawToken
       : "<KLIK_GENERATE_TOKEN_DI_ATAS>";
 
@@ -276,6 +281,10 @@ AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
     wgEnabled && wgIp.trim() && wgServerPublicKey && !wgServerPublicKey.startsWith("<")
       ? ` \\\n  --wg-ip "${wgIp.trim()}" \\\n  --wg-server-pub "${wgServerPublicKey}" \\\n  --wg-endpoint "${wgServerEndpoint}" \\\n  --wg-subnet "${wgSubnetCidr}"`
       : "";
+
+  const setupFileName = selected ? `setup-${selected.code}.sh` : "setup-SPPG.sh";
+
+  const step1Command = `wget -qO ~/Downloads/02-setup-tailscale-watchdog.sh "${cleanBase}/api/provisioning/tailscale-watchdog" && sudo bash ~/Downloads/02-setup-tailscale-watchdog.sh`;
 
   const step3Command = selected
     ? `wget -qO- "${cleanBase}/api/provisioning/bootstrap" | sudo bash -s -- \\
@@ -286,6 +295,60 @@ AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
   --api-token "${activeToken}" \\
   --nvr-ip "${selected.nvrLocalIp ?? "192.168.1.100"}"${wgFlags}`
     : "";
+
+  const shellSingleQuote = (val: string) => `'${val.replace(/'/g, "'\\''")}'`;
+
+  const handleDownloadSetupScript = () => {
+    if (!selected || !hasActiveToken || !rawToken) return;
+    const wgArgs =
+      wgEnabled && wgIp.trim() && wgServerPublicKey && !wgServerPublicKey.startsWith("<")
+        ? ` \\\n  --wg-ip ${shellSingleQuote(wgIp.trim())} \\\n  --wg-server-pub ${shellSingleQuote(wgServerPublicKey)} \\\n  --wg-endpoint ${shellSingleQuote(wgServerEndpoint)} \\\n  --wg-subnet ${shellSingleQuote(wgSubnetCidr)}`
+        : "";
+
+    const script = `#!/usr/bin/env bash
+# ${setupFileName} — Wrapper provisioning otomatis untuk ${selected.code} (${selected.name})
+# PERINGATAN: File ini berisi API_TOKEN. Script akan otomatis terhapus setelah selesai.
+set -euo pipefail
+
+if [[ \$EUID -ne 0 ]]; then
+  echo "[ERROR] Jalankan dengan sudo: sudo bash \$0"
+  exit 1
+fi
+
+SCRIPT_PATH="\$(readlink -f "\$0")"
+TMP_BOOT="\$(mktemp /tmp/bootstrap-minipc.XXXXXX.sh)"
+trap 'rm -f "\$TMP_BOOT"' EXIT
+
+echo "[INFO] Mengunduh bootstrap-minipc.sh terbaru dari ${cleanBase}..."
+wget -qO "\$TMP_BOOT" ${shellSingleQuote(`${cleanBase}/api/provisioning/bootstrap`)}
+
+bash "\$TMP_BOOT" \\
+  --sppg-id ${shellSingleQuote(selected.code)} \\
+  --sppg-name ${shellSingleQuote(selected.name)} \\
+  --yayasan ${shellSingleQuote(selected.tenantName)} \\
+  --api-url ${shellSingleQuote(`${cleanBase}/api/telemetry`)} \\
+  --api-token ${shellSingleQuote(rawToken)} \\
+  --nvr-ip ${shellSingleQuote(selected.nvrLocalIp ?? "192.168.1.100")}${wgArgs}
+
+echo "[CLEANUP] Menghapus file installer yang berisi token..."
+rm -f -- "\$SCRIPT_PATH"
+echo "[OK] Selesai! Pastikan Trash juga dikosongkan bila diunduh lewat browser."
+`;
+
+    const blob = new Blob([script], { type: "text/x-shellscript;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = setupFileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    setMsg({
+      type: "success",
+      text: `File ${setupFileName} diunduh. Di Mini PC, jalankan: sudo bash ~/Downloads/${setupFileName}`,
+    });
+  };
 
   return (
     <div className="space-y-4">
@@ -391,15 +454,26 @@ AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
           {/* 4-Step Field Provisioning */}
           <div className="space-y-3">
             <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2">
-              <div className="text-xs font-semibold">
-                Langkah 1 — Setup Tailscale VPN BGN &amp; Watchdog
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs font-semibold">
+                  Langkah 1 — Setup Tailscale VPN BGN &amp; Watchdog
+                </div>
+                <a
+                  href="/api/provisioning/tailscale-watchdog?download=1"
+                  className="px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-subtle)] text-[11px] font-medium inline-flex items-center gap-1"
+                >
+                  <Download className="w-3 h-3" />
+                  <span>Download 02-setup-tailscale-watchdog.sh</span>
+                </a>
               </div>
               <p className="text-[11px] text-[var(--text-muted)]">
-                Masukkan Site ID dan Email Kepala SPPG saat diminta script resmi vpn-cctv.bgn.go.id.
+                Unduh langsung ke <span className="font-mono">~/Downloads/</span> agar tidak
+                terkendala <span className="font-mono">pwd</span> dan prompt interaktif Site ID /
+                Email Kepala SPPG tetap berjalan normal.
               </p>
               <CopyBlock
                 id="step1"
-                cmd="sudo bash scripts/02-setup-tailscale-watchdog.sh"
+                cmd={step1Command}
                 copiedId={copiedId}
                 onCopy={handleCopy}
               />
@@ -427,19 +501,57 @@ AllowedIPs = ${wgIp.trim() || "10.200.0.11"}/32`
                 <div className="text-xs font-semibold">
                   Langkah 3 — Generate Token &amp; Aktifkan Agen Telemetri
                 </div>
-                <button
-                  type="button"
-                  disabled={loadingToken}
-                  onClick={() => void handleGenerateToken()}
-                  className="px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <KeyRound className="w-3 h-3" />
-                  <span>{loadingToken ? "Memproses..." : "Generate / Rotasi Token"}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    disabled={loadingToken}
+                    onClick={() => void handleGenerateToken()}
+                    className="px-2.5 py-1 rounded border border-amber-500/40 bg-amber-500/10 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    <span>{loadingToken ? "Memproses..." : "Generate / Rotasi Token"}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!hasActiveToken}
+                    onClick={handleDownloadSetupScript}
+                    title={
+                      hasActiveToken
+                        ? `Unduh ${setupFileName} berisi parameter & token siap pakai (auto-hapus setelah selesai)`
+                        : "Klik Generate / Rotasi Token terlebih dahulu"
+                    }
+                    className="px-2.5 py-1 rounded bg-[var(--accent-primary)] text-white text-[11px] font-medium inline-flex items-center gap-1 hover:opacity-90 disabled:opacity-45 cursor-pointer disabled:cursor-not-allowed"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Download {setupFileName}</span>
+                  </button>
+                  <a
+                    href="/api/provisioning/bootstrap?download=1"
+                    className="px-2.5 py-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-subtle)] text-[11px] font-medium inline-flex items-center gap-1"
+                    title="Unduh bootstrap-minipc.sh umum tanpa token"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>bootstrap-minipc.sh</span>
+                  </a>
+                </div>
               </div>
+              <p className="text-[11px] text-[var(--text-muted)]">
+                <strong>Opsi A (Copas langsung):</strong> jalankan perintah di bawah dari direktori
+                mana saja (<span className="font-mono">pwd</span> bebas).{" "}
+                <strong>Opsi B (Sekali download):</strong> klik{" "}
+                <span className="font-mono">Download {setupFileName}</span> di Mini PC lalu
+                jalankan perintah path absolut (script otomatis menghapus dirinya sendiri setelah
+                selesai).
+              </p>
               <CopyBlock
                 id="step3"
                 cmd={step3Command}
+                copiedId={copiedId}
+                onCopy={handleCopy}
+              />
+              <CopyBlock
+                id="step3b"
+                cmd={`sudo bash ~/Downloads/${setupFileName}`}
                 copiedId={copiedId}
                 onCopy={handleCopy}
               />
